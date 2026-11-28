@@ -389,6 +389,15 @@ test('the page keeps example flags, one quantity, inquiry failure, and quantity 
   assert.match(html, /materialFromEditor/);
   assert.match(html, /result\.ok === false/);
   assert.match(html, /qty: cost\.batchQty/);
+  assert.match(html, /下載客戶 CSV/);
+  assert.match(html, /下載內部 CSV/);
+  assert.doesNotMatch(html, /客戶 Excel|內部 Excel/);
+  assert.doesNotMatch(html, /id="iq-profit"/);
+  assert.doesNotMatch(html, /marginPct: gs\('iq-margin'\)\|\|gs\('iq-profit'\)/);
+  assert.doesNotMatch(html, /s\.profit\|\|'20'/);
+  assert.doesNotMatch(html, /value="0\.85"|value="200000"|value="20"|value="8"/);
+  assert.doesNotMatch(html, /getProductionCosts|getFixedPerPc|applySettingsToForm|partCostContext/);
+  assert.doesNotMatch(html, /固定成本按訂單工時/);
 });
 
 test('currency stays CNY and the new engine is not the old markup formula', () => {

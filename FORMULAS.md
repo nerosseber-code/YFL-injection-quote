@@ -68,7 +68,7 @@ The 157.06 figure is the same identity at a higher raw:
 3.9265 / 0.03 × 1.20 = 157.06
 ```
 
-`legacyInvertedYieldUnit(3.9265, 97, 20)` rounds to 157.06. The repository does not contain the original screen's part weight; the mechanism is this divisor, and it is independent of the part. A saved settings value of `3` from the old 次品率 field, read later as a 良品率 and divided by 100, is the same 0.03. `interpretGoodRate(3)` now migrates that saved scrap percent to a 97% good-part rate unless the caller sets `meansGoodRate: true`.
+`legacyInvertedYieldUnit(3.9265, 97, 20)` rounds to 157.06. The original on-screen part weight was not in the repository. 3.9265 is a reconstructed raw direct cost chosen because it produces 157.06 under this divisor. The same bug on the 10 g fixture above prints 83.08 instead of 2.57. The mechanism is the divisor, not a stored product. A saved settings value of `3` from the old 次品率 field, read later as a 良品率 and divided by 100, is the same 0.03. `interpretGoodRate(3)` now migrates that saved scrap percent to a 97% good-part rate unless the caller sets `meansGoodRate: true`.
 
 Two other old blow-ups, already partly fixed before V2, are the same family of "one customer's piece carries the factory":
 
@@ -203,7 +203,9 @@ standard price      = 1.70 / 0.80 = 2.125
 tax-included        = 2.125 × 1.13 = 2.40125
 ```
 
-Same part, batch 400: setup falls to 0.10 and the plant line stays 1.00. Same part with the wage inside the cost hour: the labor line is 0 and the machine line rises by 0.15. The sum does not change.
+Same part, batch 400: setup falls to 0.10 and the plant line stays 1.00.
+
+Putting the wage inside the cost hour does not leave the full cost unchanged. On the running hour the labor line becomes 0 and the machine line rises by 0.15, so machine + labor stays 0.35. Setup is also priced at that hour, so the 2 h changeover picks up the folded-in labor: 2 × 15 / 200 = 0.15. Full cost rises from 1.70 to 1.85. The automated check of this path asserts only machine + labor, not the setup line.
 
 A burdened market hour of 50 元 replaces machine, labor and plant with a single 0.50. Electricity is not added beside it.
 

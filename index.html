@@ -798,18 +798,14 @@ body.sc .contract-preview{font-family:'Noto Sans SC',sans-serif}
         </div>
         <div class="grid2">
           <div class="field"><label>訂購數量（件）</label><input type="text" id="iq-qty" inputmode="numeric" placeholder="10000" oninput="liveCalcIQ()"></div>
-          <div class="field"><label>目標利潤率（%）</label><input type="text" id="iq-profit" inputmode="decimal" placeholder="20" value="20" oninput="liveCalcIQ()"></div>
-        <div class="field"><label>最低利潤率（%）</label><input type="text" id="iq-min-profit" inputmode="decimal" placeholder="8" value="8" oninput="liveCalcIQ()"></div>
+          <div class="field"><label>目標毛利率（佔售價%）</label><input type="text" id="iq-margin" inputmode="decimal" placeholder="請填，不預設" oninput="liveCalcIQ()"></div>
         </div>
 
         <div class="grid2">
           <div class="field"><label>回料比例（%）</label><input type="text" id="iq-regrind" inputmode="decimal" placeholder="0 表示不回收" oninput="liveCalcIQ()"></div>
           <div class="field"><label>稼動效率（%）</label><input type="text" id="iq-efficiency" inputmode="decimal" placeholder="本廠" oninput="liveCalcIQ()"></div>
         </div>
-        <div class="grid2">
-          <div class="field"><label>市場加工費（元/小時）</label><input type="text" id="iq-market-rate" inputmode="decimal" placeholder="負擔式，留空則不算" oninput="liveCalcIQ()"></div>
-          <div class="field"><label>目標毛利率（佔售價%）</label><input type="text" id="iq-margin" inputmode="decimal" placeholder="請填" oninput="liveCalcIQ()"></div>
-        </div>
+        <div class="field"><label>市場加工費（元/小時）</label><input type="text" id="iq-market-rate" inputmode="decimal" placeholder="負擔式，留空則不算" oninput="liveCalcIQ()"></div>
         <div class="live-preview" style="margin-top:16px">
           <div class="lp-header"><span>⚡ 即時成本預覽</span><span id="iq-prev-total">—</span></div>
           <div class="lp-row"><span class="ln">📦 材料成本/件</span><span class="lv" id="iq-p-mat">—</span></div>
@@ -919,8 +915,8 @@ body.sc .contract-preview{font-family:'Noto Sans SC',sans-serif}
           <div class="field"><label data-i18n="lblDefaultCurrency">報價貨幣</label>
             <div class="currency-fixed" data-i18n="quoteCurrencyValue">人民幣（CNY）</div>
           </div>
-          <div class="field"><label>預設目標利潤率（%）</label><input type="text" id="s-profit" inputmode="decimal" placeholder="20" value="20"></div>
-          <div class="field"><label>預設最低利潤率（%）</label><input type="text" id="s-min-profit" inputmode="decimal" placeholder="8" value="8"></div>
+          <div class="field"><label>預設目標毛利率（佔售價%）</label><input type="text" id="s-profit" inputmode="decimal" placeholder="請填，不預設"></div>
+          <div class="field"><label>預設最低毛利率（%）</label><input type="text" id="s-min-profit" inputmode="decimal" placeholder="請填，不預設"></div>
         </div>
 
         <!-- Fixed Costs Defaults -->
@@ -931,18 +927,18 @@ body.sc .contract-preview{font-family:'Noto Sans SC',sans-serif}
           <div class="field"><label data-i18n="lblDepr">設備折舊（元/月）</label><input type="text" id="s-depr" inputmode="decimal" placeholder="3000"></div>
           <div class="field"><label data-i18n="lblMgmt">管理工資（元/月）</label><input type="text" id="s-mgmt" inputmode="decimal" placeholder="8000"></div>
           <div class="field"><label data-i18n="lblInsurance">保險稅費（元/月）</label><input type="text" id="s-insurance" inputmode="decimal" placeholder="1000"></div>
-          <div class="settings-hint" style="font-size:11px;margin:4px 0">💡 固定成本按訂單工時自動分攤，在報價時輸入訂單數量即可</div>
-          <div class="field"><label>月工作天數</label><input type="text" id="s-work-days" inputmode="numeric" placeholder="22" value="22"></div>
-          <div class="field"><label>日產能（件/日）</label><input type="text" id="s-day-vol" inputmode="numeric" placeholder="200000" value="200000"></div>
+          <div class="settings-hint" style="font-size:11px;margin:4px 0">全廠固定費用按正常有效機時分攤，不按這一單的工時，也不按日產能。</div>
+          <div class="field"><label>月工作天數</label><input type="text" id="s-work-days" inputmode="numeric" placeholder="本廠"></div>
+          <div class="field"><label>日產能（件/日，舊欄，不參與新報價）</label><input type="text" id="s-day-vol" inputmode="numeric" placeholder="留空"></div>
         </div>
 
         <!-- Variable Cost Defaults -->
         <div class="section-hd blue" data-i18n="secVarDefaults">浮動成本預設值 <span class="cost-badge badge-var">VARIABLE</span></div>
         <div class="settings-card">
-          <div class="field"><label>電費單價（元/度 kWh）</label><input type="text" id="s-elec-rate" inputmode="decimal" placeholder="0.85" value="0.85"></div>
-          <div class="field"><label>一人看幾台機</label><input type="text" id="s-machines-per-worker" inputmode="decimal" placeholder="1" value="1"></div>
-          <div class="field"><label data-i18n="lblLabor">人工費（元/h）</label><input type="text" id="s-labor" inputmode="decimal" placeholder="50"></div>
-          <div class="field"><label data-i18n="lblDefect">預設良品率（%）</label><input type="text" id="s-defect" inputmode="decimal" placeholder="97" value="97"></div>
+          <div class="field"><label>電費單價（元/度 kWh）</label><input type="text" id="s-elec-rate" inputmode="decimal" placeholder="本廠電價，用在機台成本費率"></div>
+          <div class="field"><label>一人看幾台機</label><input type="text" id="s-machines-per-worker" inputmode="decimal" placeholder="本廠"></div>
+          <div class="field"><label data-i18n="lblLabor">人工費（元/h）</label><input type="text" id="s-labor" inputmode="decimal" placeholder="本廠"></div>
+          <div class="field"><label data-i18n="lblDefect">預設良品率（%）</label><input type="text" id="s-defect" inputmode="decimal" placeholder="本廠"></div>
           <div class="field"><label data-i18n="lblRunner">水口料損耗（%）</label><input type="text" id="s-runner" inputmode="decimal" placeholder="8"></div>
           <div class="field"><label data-i18n="lblPack">包裝費（元/件）</label><input type="text" id="s-pack" inputmode="decimal" placeholder="1.5"></div>
           <div class="field"><label data-i18n="lblLeadtime">預設交貨期（工作天）</label><input type="text" id="s-leadtime" inputmode="numeric" placeholder="15"></div>
@@ -1095,44 +1091,8 @@ function attachReference(part){
     referencePrice: q.pricePerKg
   });
 }
-function partCostContext(){
-  const s = loadSettings();
-  return {
-    profitPct: gs('p-profit'),
-    minProfitPct: gs('p-min-profit'),
-    yieldPct: gs('p-defect'),
-    laborCoef: gs('p-labor-coef'),
-    orderQty: gs('p-order-qty'),
-    rent: s.rent, depr: s.depr, mgmt: s.mgmt, insurance: s.insurance,
-    workDays: s.workDays, dayVol: s.dayVol,
-    elecRate: s.elecRate, laborH: s.labor, machinesPerWorker: s.machinesPerWorker,
-    mode: currentPartsMode,
-    moldCost: gs('p-mold-cost'),
-    amortQty: gs('p-amortize')
-  };
-}
-
 function loadSettings(){
   try{return JSON.parse(localStorage.getItem('imq_settings'))||{};}catch{return {};}
-}
-
-function getFixedPerPc(){
-  const s = loadSettings();
-  const total = (parseFloat(s.rent)||0)+(parseFloat(s.depr)||0)+(parseFloat(s.mgmt)||0)+(parseFloat(s.insurance)||0);
-  const dayVol = parseFloat(s.dayVol)||200000;
-  const workDays = parseFloat(s.workDays)||22;
-  const monthVol = dayVol * workDays;
-  return monthVol > 0 ? total/monthVol : 0;
-}
-
-function getProductionCosts(){
-  const s = loadSettings();
-  return {
-    elecRate: parseFloat(s.elecRate)||0.85,
-    laborH: parseFloat(s.labor)||50,
-    mPerWorker: parseFloat(s.machinesPerWorker)||1,
-    fixedPerPc: getFixedPerPc()
-  };
 }
 
 // ══════════════════════════════════════════
@@ -1903,8 +1863,8 @@ function showPartsResult(res){ lastResult = res;
       </div>
 
       <button class="btn-calc" onclick="goHome()" style="background:var(--card2);margin-bottom:10px">← 返回主頁</button>
-      <button class="btn-calc" onclick="downloadSheet('customer')" style="background:var(--card2);margin-bottom:10px">客戶 Excel</button>
-      <button class="btn-calc" onclick="downloadSheet('internal')" style="background:var(--card2);margin-bottom:10px">內部 Excel</button>
+      <button class="btn-calc" onclick="downloadSheet('customer')" style="background:var(--card2);margin-bottom:10px">下載客戶 CSV</button>
+      <button class="btn-calc" onclick="downloadSheet('internal')" style="background:var(--card2);margin-bottom:10px">下載內部 CSV</button>
       <button class="btn-calc" onclick="openContractModal()" style="background:linear-gradient(135deg,#6366f1,#818cf8);margin-bottom:10px">📄 生成合同</button>
       <button class="btn-calc exist" onclick="confirmPartsOrder('${res.qid}')">✅ 確認下單</button>
     </div>`;
@@ -2484,8 +2444,8 @@ function openSettings() {
   // Company
   g('s-company').value = s.company||'';
   g('s-company-en').value = s.companyEn||'';
-  g('s-profit').value = s.profit||'20';
-  if(g('s-min-profit')) g('s-min-profit').value = s.minProfit||'8';
+  g('s-profit').value = s.profit||'';
+  if(g('s-min-profit')) g('s-min-profit').value = s.minProfit||'';
   // Fixed
   g('s-rent').value = s.rent||'';
   g('s-depr').value = s.depr||'';
@@ -2678,7 +2638,7 @@ function saveSettings() {
     companyEn: g('s-company-en').value.trim(),
     currency: ccy(),
     profit: g('s-profit').value,
-    minProfit: g('s-min-profit')?.value || '8',
+    minProfit: g('s-min-profit')?.value || '',
     rent: g('s-rent').value,
     depr: g('s-depr').value,
     mgmt: g('s-mgmt').value,
@@ -2714,31 +2674,6 @@ function showSettingsVersion(s) {
   if(saved && saved.savedAt) {
     el.textContent = (currentLang==='sc'?'上次保存：':'上次儲存：') + saved.savedAt;
   }
-}
-
-function applySettingsToForm(prefix) {
-  const s = loadSettings();
-  if(!Object.keys(s).length) return;
-  const set = (id, val) => { if(val && g(id)) g(id).value = val; };
-  // Fixed costs
-  set(prefix+'-rent', s.rent);
-  set(prefix+'-depr', s.depr);
-  set(prefix+'-mgmt', s.mgmt);
-  set(prefix+'-insurance', s.insurance);
-  set(prefix+'-monthly-vol', s.monthlyVol);
-  // Variable
-  set(prefix+'-labor', s.labor||'50');
-  // elec per hour now calculated from elecRate × machine power
-  set(prefix+'-defect', s.defect||'97');
-  set(prefix+'-runner', s.runner||'8');
-  set(prefix+'-pack', s.pack||'1.5');
-  set(prefix+'-leadtime', s.leadtime||'15');
-  set(prefix+'-profit', s.profit||'20');
-  // Material select — update options with prices
-  updateMatSelectOptions(prefix, s.materials||DEFAULT_MATS);
-  // Hide price field by default (shown only for 其他)
-  const priceRow = g(prefix+'-matprice-row');
-  if(priceRow) priceRow.style.display = '';
 }
 
 function updateMatSelectOptions(prefix, mats) {
@@ -3165,8 +3100,7 @@ function openInquiry() {
   const s = loadSettings();
   const mats = s.materials || DEFAULT_MATS;
   updateIQMatSelect(mats);
-  g('iq-profit').value = s.profit||'20';
-  if(g('iq-min-profit')) g('iq-min-profit').value = s.minProfit||'8';
+  if(g('iq-margin')) g('iq-margin').value = s.profit||'';
   // Set default tonnage power
   onIQTonnageChange();
   renderIQParts();
@@ -3303,7 +3237,7 @@ function liveCalcIQ() {
     cycle: gs('iq-cycle'),
     cavity: gs('iq-cavity'),
     qty: gs('iq-qty'),
-    marginPct: gs('iq-margin')||gs('iq-profit'),
+    marginPct: gs('iq-margin'),
     strategy: 'standard',
     yieldPct: good.goodPct,
     runEfficiencyPct: gs('iq-efficiency'),
