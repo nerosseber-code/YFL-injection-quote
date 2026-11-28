@@ -1,0 +1,8 @@
+{
+  "name": "yfl-injection-quote",
+  "private": true,
+  "description": "Injection-molding quotation app",
+  "scripts": {
+    "test": "node --test tests/quote.test.js"
+  }
+}
