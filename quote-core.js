@@ -171,6 +171,7 @@
   function machineNormalHours(machine, plant) {
     const own = num(machine && machine.normalHours);
     if (own > 0) return own;
+    if(machine?.requireOwnHours) return null;
     const calendar = plantNormalHours(Object.assign({}, plant, {machines: []}));
     return calendar.hours;
   }
@@ -373,7 +374,7 @@
     input = input || {};
     ctx = ctx || {};
     const plant = ctx.plant || input.plant || {};
-    const spec = ctx.rate || input.rate || {};
+    const spec = input.rate || ctx.rate || {};
     const missing = [];
     const exampleFlags = [];
 
@@ -392,7 +393,7 @@
     const plantHours = plantNormalHours(plant);
     const monthlyFixed = isBlank(plant.monthlyFixed) ? NaN : num(plant.monthlyFixed);
     let plantPerHour = 0;
-    if (!hourly.includesPlant) {
+    if (hourly.ok && !hourly.includesPlant) {
       if (!Number.isFinite(monthlyFixed) || monthlyFixed < 0) missing.push('plant.monthlyFixed');
       else if (!(plantHours.hours > 0)) missing.push.apply(missing, plantHours.missing.map(k => 'plant.' + k));
       else plantPerHour = monthlyFixed / plantHours.hours;
