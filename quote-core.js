@@ -291,11 +291,11 @@
     input = input || {};
     const missing = [];
     const cycle = num(input.cycleSec != null ? input.cycleSec : input.cycle);
-    const cavities = parseInt(input.cavities != null ? input.cavities : input.cavity, 10);
+    const cavities = Number(input.cavities != null ? input.cavities : input.cavity);
     const goodPct = num(input.yieldPct);
     const effPct = num(input.runEfficiencyPct);
     if (!(cycle > 0)) missing.push('cycleSec');
-    if (!(cavities > 0)) missing.push('cavities');
+    if (!(Number.isInteger(cavities) && cavities > 0)) missing.push('cavities');
     if (!(goodPct > 0) || goodPct > 100) missing.push('yieldPct');
     if (!(effPct > 0) || effPct > 100) missing.push('runEfficiencyPct');
     if (missing.length) return {ok: false, missing};
@@ -327,6 +327,7 @@
       regrind = num(input.regrindPct) / 100;
       if (!(regrind >= 0) || regrind > 1) missing.push('regrindPct');
     }
+    if (!Number.isFinite(runnerPerShot) || runnerPerShot < 0) missing.push('runner');
     const customer = input.materialSupply === 'customer' || input.customerSupplied === true;
     const price = num(input.pricePerKg != null ? input.pricePerKg : input.matPrice);
     if (!customer && !(price > 0)) missing.push('pricePerKg');
@@ -404,11 +405,7 @@
     const trialCost = isBlank(input.trialCost) ? 0 : num(input.trialCost);
     const startupCost = isBlank(input.startupCost) ? 0 : num(input.startupCost);
     if ([changeoverHours, purgeCost, trialCost, startupCost].some(n => !Number.isFinite(n) || n < 0)) missing.push('setup');
-    const setupTotal = (Number.isFinite(changeoverHours) ? changeoverHours : 0) * (hourly.hourly || 0)
-      + (Number.isFinite(purgeCost) ? purgeCost : 0)
-      + (Number.isFinite(trialCost) ? trialCost : 0)
-      + (Number.isFinite(startupCost) ? startupCost : 0);
-    if (setupTotal > 0 && !(batch > 0)) missing.push('batchQty');
+    if ([changeoverHours, purgeCost, trialCost, startupCost].some(n => n > 0) && !(batch > 0)) missing.push('batchQty');
 
     let laborPerHour = 0;
     if (hourly.ok && !hourly.includesLabor) {
@@ -454,6 +451,10 @@
       };
     }
 
+    // Apply the same full and marginal hourly cost to changeover, regardless of where labor is stored.
+    const setupVariableTotal = changeoverHours * (hourly.variableHourly + laborPerHour) + purgeCost + trialCost + startupCost;
+    const setupFixedTotal = changeoverHours * (hourly.fixedHourly + plantPerHour);
+    const setupTotal = setupVariableTotal + setupFixedTotal;
     const gph = output.goodPartsPerHour;
     const machinePerPart = hourly.hourly / gph;
     const variableMachinePerPart = hourly.variableHourly / gph;
@@ -463,8 +464,9 @@
     const setupPerPart = batch > 0 ? setupTotal / batch : 0;
     const materialPerPart = material.cost;
 
-    const variablePerPart = materialPerPart + variableMachinePerPart + laborPerPart + setupPerPart + surface + pack + toolingPerPart;
-    const fixedPerPart = fixedMachinePerPart + plantPerPart;
+    const variablePerPart = materialPerPart + variableMachinePerPart + laborPerPart + (batch > 0 ? setupVariableTotal / batch : 0) + surface + pack + toolingPerPart;
+    const runningFixedPerPart = fixedMachinePerPart + plantPerPart;
+    const fixedPerPart = runningFixedPerPart + (batch > 0 ? setupFixedTotal / batch : 0);
     const fullCost = variablePerPart + fixedPerPart;
 
     const separateElectricity = 0;
@@ -530,8 +532,8 @@
     const tierList = parseTiers(ctx.tiers != null ? ctx.tiers : input.tiers);
     const tiers = tierList.map(qty => {
       const setup = setupTotal > 0 ? setupTotal / qty : 0;
-      const variable = materialPerPart + variableMachinePerPart + laborPerPart + setup + surface + pack + toolingPerPart;
-      const full = variable + fixedPerPart;
+      const variable = materialPerPart + variableMachinePerPart + laborPerPart + setupVariableTotal / qty + surface + pack + toolingPerPart;
+      const full = variable + runningFixedPerPart + setupFixedTotal / qty;
       let price = null;
       if (strategy === 'standard' && chosen.ok) {
         const priced = priceFromMargin(full, chosen.marginPct);
@@ -564,7 +566,7 @@
       missing: chosen.missing || [],
       currency: QUOTE_CURRENCY,
       strategy,
-      official: chosen.ok && !exampleBasis && !referencePriceUsed && !chosen.blocked,
+      official: chosen.ok && !exampleBasis && !referencePriceUsed && !chosen.blocked && !belowFullCost && !tiers.some(t => t.belowFullCost) && Number.isInteger(batch) && batch > 0 && !(num(input.moq) > 0 && (batch < num(input.moq) || tiers.some(t => t.qty < num(input.moq)))) && !tax.badVat,
       exampleBasis,
       exampleFlags,
       referencePriceUsed,
@@ -598,6 +600,8 @@
       plantPerPart,
       setupPerPart,
       setupTotal,
+      setupVariableTotal,
+      setupFixedTotal,
       surface,
       pack,
       toolingPerPart,
@@ -646,8 +650,8 @@
   function resolveQuotedQty(lineQty, batchQty) {
     const line = num(lineQty);
     const batch = num(batchQty);
-    const lineOk = line > 0;
-    const batchOk = batch > 0;
+    const lineOk = Number.isInteger(line) && line > 0;
+    const batchOk = Number.isInteger(batch) && batch > 0;
     if (lineOk && batchOk) return {qty: line, conflict: Math.abs(line - batch) > 1e-9};
     if (lineOk) return {qty: line, conflict: false};
     if (batchOk) return {qty: batch, conflict: false};
@@ -713,7 +717,7 @@
       audience: 'customer',
       currency: QUOTE_CURRENCY,
       official: quote.official,
-      exampleNotice: quote.exampleBasis ? '示例測算，非正式報價' : null,
+      exampleNotice: !quote.official ? '內部試算，非正式報價' : null,
       referenceNotice: quote.referencePriceUsed ? '原料欄若採用期貨，僅為參考，不是出廠價' : null,
       product: quote.product || line.name,
       image: quote.image || null,
@@ -770,6 +774,7 @@
   function quoteAssembly(parts, ctx) {
     const list = Array.isArray(parts) ? parts : [];
     const quoted = list.map(part => quotePart(part, ctx));
+    if (!quoted.length) return {ok: false, official: false, currency: QUOTE_CURRENCY, parts: [], missing: ['parts']};
     const failed = quoted.filter(q => !q.ok && !q.blocked);
     if (failed.length) {
       return {ok: false, currency: QUOTE_CURRENCY, parts: quoted, missing: failed.map(q => q.missing)};
@@ -801,7 +806,8 @@
         lines: customerLines,
         tiers: customerTiers,
         toolingQuotedSeparately: tooling,
-        exampleNotice: exampleBasis ? '示例測算，非正式報價' : null
+        official: quoted.every(q => q.official) && !exampleBasis,
+        exampleNotice: !quoted.every(q => q.official) ? '內部試算，非正式報價' : null
       },
       internal: {
         audience: 'internal',
@@ -889,8 +895,10 @@
       if (doc.opportunityPerPart != null) rows.push(['機會成本每件', doc.opportunityPerPart]);
     }
     return rows.map(row => row.map(cell => {
-      const s = cell == null ? '' : String(cell);
-      return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+      let s = cell == null ? '' : String(cell);
+      // Treat spreadsheet formula prefixes in untrusted text as literal text.
+      if (typeof cell === 'string' && /^[\s\uFEFF]*[=+@\-＝＋＠－]|^[\t\r\n]/.test(s)) s = "'" + s;
+      return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
     }).join(',')).join('\n');
   }
 
@@ -914,9 +922,10 @@
       };
     });
     const orders = Array.isArray(input.orders) ? input.orders : [];
-    const revenue = orders.reduce((s, o) => s + (num(o.revenue) || 0), 0);
-    const variable = orders.reduce((s, o) => s + (num(o.variableCost) || 0), 0);
-    const contribution = revenue - variable;
+    const complete = orders.length > 0 && orders.every(o => num(o.revenue) >= 0 && num(o.variableCost) >= 0);
+    const revenue = complete ? orders.reduce((s, o) => s + num(o.revenue), 0) : null;
+    const variable = complete ? orders.reduce((s, o) => s + num(o.variableCost), 0) : null;
+    const contribution = complete ? revenue - variable : null;
     const contributionRatio = revenue > 0 ? contribution / revenue : null;
     const actualHours = machines.reduce((s, m) => s + (m.actualHours || 0), 0);
     const idleHours = normalHours > 0 ? Math.max(0, normalHours - actualHours) : null;
@@ -928,11 +937,11 @@
       machines,
       revenue,
       contribution,
-      fixedCoverageRatio: Number.isFinite(monthlyFixed) && monthlyFixed > 0 ? contribution / monthlyFixed : null,
+      fixedCoverageRatio: complete && Number.isFinite(monthlyFixed) && monthlyFixed > 0 ? contribution / monthlyFixed : null,
       breakEvenTurnover: contributionRatio > 0 && Number.isFinite(monthlyFixed) ? monthlyFixed / contributionRatio : null,
       idleHours,
       idleLoss: idleHours != null && fixedPerNormalHour != null ? idleHours * fixedPerNormalHour : null,
-      operatingProfit: Number.isFinite(monthlyFixed) ? contribution - monthlyFixed : null,
+      operatingProfit: complete && monthlyFixed >= 0 ? contribution - monthlyFixed : null,
       fixedPerNormalHour
     };
   }
@@ -1128,7 +1137,7 @@
       });
     });
     const weighted = partResults.filter(p => p.weight > 0);
-    const incomplete = weighted.filter(p => !p.ok || p.price == null);
+    const incomplete = partResults.filter(p => !(p.weight > 0) || !p.ok || p.price == null);
     const good = weighted.filter(p => p.ok && p.price != null);
     const ok = weighted.length > 0 && incomplete.length === 0;
     const totalUnitPrice = ok ? good.reduce((s, p) => s + p.price, 0) : null;
@@ -1139,6 +1148,7 @@
       partResults,
       totalUnitPrice,
       totalMinPrice,
+      official: ok && good.every(p => p.official),
       currency: QUOTE_CURRENCY
     };
   }
@@ -1154,6 +1164,7 @@
       qid: meta.qid,
       date: meta.date,
       mode: 'inquiry',
+      official: false,
       customer: meta.customer || '',
       contact: meta.contact || '',
       product: meta.product || '',

@@ -50,3 +50,7 @@ Then use `http://127.0.0.1:8765/`.
 - Cloud sync still uses the anon key that was already on the public page. It was not re-tested against the live Supabase project.
 - Camera recognition still needs `window.IMQ_ANTHROPIC_API_KEY`. No key was added.
 - Default resin numbers in the catalog are examples until someone types or saves their own. Futures remain a reference.
+
+
+## V2.1 review release
+Corrected changeover cost classification and labor invariance, prevented incomplete part omission, restricted formal release, preserved stored currency labels, sanitized formula prefixes in CSV, and folded advanced pricing and fee fields. Real plant data and live Supabase permissions remain unverified. No existing local storage is deleted. Historical part quotes must be recalculated for formal release.

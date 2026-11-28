@@ -143,7 +143,7 @@ test('electricity, labor, depreciation and plant admin are not billed twice', ()
 test('setup is spread over the batch and plant fixed per part ignores that batch', () => {
   const small = Q.quotePart(part({batchQty: 200}), ctx());
   const large = Q.quotePart(part({batchQty: 400}), ctx());
-  assert.ok(Math.abs(small.setupPerPart - (2 * 20) / 200) < 1e-9);
+  assert.ok(Math.abs(small.setupPerPart - (2 * 135) / 200) < 1e-9);
   assert.ok(Math.abs(large.setupPerPart - small.setupPerPart / 2) < 1e-9);
   assert.ok(Math.abs(small.plantPerPart - large.plantPerPart) < 1e-12);
   assert.ok(Math.abs(small.plantPerPart - 1) < 1e-12);
@@ -216,7 +216,7 @@ test('quantity breaks only change setup, and tax is applied to the pre-tax price
   const q = Q.quotePart(part(), ctx({tiers: '100,1000'}));
   assert.equal(q.tiers.length, 2);
   assert.ok(q.tiers[1].unitPreTax < q.tiers[0].unitPreTax);
-  assert.ok(Math.abs(q.tiers[0].setupPerPart - (40 / 100)) < 1e-9);
+  assert.ok(Math.abs(q.tiers[0].setupPerPart - (270 / 100)) < 1e-9);
   assert.ok(Math.abs(q.unitTaxIncluded - q.price * 1.13) < 1e-9);
   assert.equal(q.currency, 'CNY');
 });
@@ -330,7 +330,7 @@ test('a line quantity and a different batch quantity stay one number', () => {
   const q = Q.quotePart(part({qty: 100, batchQty: 1000, changeoverHours: 2}), ctx());
   assert.equal(q.batchQty, 100);
   assert.equal(q.customer.lines[0].qty, 100);
-  assert.ok(Math.abs(q.setupPerPart - (2 * 20) / 100) < 1e-9);
+  assert.ok(Math.abs(q.setupPerPart - (2 * 135) / 100) < 1e-9);
   const set = Q.quoteAssembly([part({qty: 100, batchQty: 1000, name: '蓋'})], ctx());
   assert.equal(set.customer.lines[0].qty, 100);
   assert.equal(set.parts[0].batchQty, 100);
@@ -410,4 +410,35 @@ test('currency stays CNY and the new engine is not the old markup formula', () =
   const saved = Q.buildInquiryHistory({totalUnitPrice: 2, partResults: [{partNo: '件', weight: 10}]}, {qty: 4, currency: 'HKD'});
   assert.equal(saved.currency, 'CNY');
   assert.equal(saved.totalPrice, 8);
+});
+
+
+test('V2.1 setup is invariant to labor location and fixed setup is not marginal cost', () => {
+  const a=Q.quotePart(part(),ctx());
+  const b=Q.quotePart(part(),ctx({rate:{...costRate,includeLabor:true,laborPerHour:30,machinesPerWorker:2}}));
+  assert.ok(Math.abs(a.fullCost-b.fullCost)<1e-9);
+  assert.ok(Math.abs(a.variablePerPart-b.variablePerPart)<1e-9);
+  assert.equal(a.setupTotal,270);
+  assert.equal(a.setupFixedTotal,220);
+  assert.equal(a.setupVariableTotal,50);
+  assert.ok(Math.abs(a.fullCost-2.85)<1e-9);
+});
+test('V2.1 unprofitable or below-MOQ quotes cannot become formal', () => {
+  assert.equal(Q.quotePart(part(),ctx({strategy:'market',marketPrice:1})).official,false);
+  assert.equal(Q.quotePart(part({moq:300}),ctx()).official,false);
+  assert.equal(Q.quotePart(part(),ctx({strategy:'market',marketPrice:3,tiers:[1]})).official,false);
+  assert.equal(Q.quoteAssembly([],ctx()).ok,false);
+});
+test('V2.1 negative runner and noninteger cavities are invalid', () => {
+  assert.equal(Q.quotePart(part({runnerGramsPerShot:-1}),ctx()).ok,false);
+  assert.equal(Q.quotePart(part({cavities:1.5}),ctx()).ok,false);
+});
+test('V2.1 CSV exports user text literally and missing financial inputs are not zero', () => {
+  const q=Q.quotePart(part({name:'=1+1'}),ctx());
+  assert.match(Q.toExcelCsv(q.customer), /'=1\+1/);
+  assert.equal(Q.analyzePlant({monthlyFixed:100,orders:[{revenue:500,variableCost:''}]}).operatingProfit,null);
+});
+test('V2.1 incomplete assembly fails and formal status propagates', () => {
+  assert.equal(Q.quoteAssembly([part(),part({weightG:''})],ctx()).ok,false);
+  assert.equal(Q.quoteAssembly([part()],ctx()).customer.official,true);
 });

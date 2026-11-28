@@ -224,3 +224,7 @@ operating profit    = contribution − monthly fixed
 ## Customer sheet and internal sheet
 
 The customer object has product, image, material name, weight, quantity breaks, pre-tax and tax-included unit prices, tooling as its own amount, customer-supplied material or mold as a label, MOQ, lead time and validity. It does not have full cost, floor price, margin, hour rate, labor, electricity or opportunity cost. `customerDocumentLeaks` checks the JSON keys. The internal object has the cost lines, the floor (the full cost), the loss if the price is below it, and the reverse calculation.
+
+
+## V2.1 correction (2026-11-28)
+Changeover uses the same full hourly rate as production: machine + separate labor + shared plant overhead. Variable setup = hours × (variable machine hour + separate labor) + purge + trial + startup; fixed setup = hours × (fixed machine hour + shared plant rate). Both are spread by each tier quantity. In the worked example setup is 270/200 = 1.35, variable cost 0.65, fixed cost 2.20, full cost 2.85, standard price 3.5625; folding labor into the machine rate gives the same result. The V2 worked values above are historical, not the V2.1 output. The plant page requires the actual reconciled total fixed cost including depreciation. Loss-making, below-MOQ, sample, reference and invalid-quantity quotes are internal only.
