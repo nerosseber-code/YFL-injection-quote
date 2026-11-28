@@ -74,7 +74,7 @@ A later source plugs into `fetchMaterialReferences` in `quote-core.js`. Set `MAT
 A manual number always wins.
 
 - The part and inquiry price boxes are always editable. Typing sets that line to **手動單價（優先於行情）**. A later refresh does not replace it.
-- **採用參考價** copies the futures price onto that line only.
+- **採用參考價** copies the futures price onto that line only. If the resin or the typed price changes while that quote is still loading, the late result is discarded. A reference refresh writes the stored price and the visible field together, so a focused field cannot show one number while the quote uses another.
 - In the material library every row stays editable. Existing and new prices are **手動鎖定** unless you press **改用參考價**, which is the only way a refresh replaces that library price. Save settings afterward so the next quote form picks it up.
 - Choosing another resin loads that resin’s library price (or its reference, if that row is unlocked). That is a new selection, not a silent overwrite of a number you already typed for the previous resin.
 

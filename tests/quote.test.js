@@ -289,6 +289,32 @@ test('active orders ignore collected jobs, not a nonexistent paid status', () =>
   assert.equal(stats.uncollected, 1);
 });
 
+test('a reference refresh moves the stored price and the visible field together', () => {
+  const following = Q.nextReferenceFieldValue({
+    priceManual: false, priceOrigin: 'reference', displayed: '8', referencePrice: 9
+  });
+  assert.deepEqual(following, { price: '9', changed: true });
+
+  const focusedManual = Q.nextReferenceFieldValue({
+    priceManual: true, priceOrigin: 'manual', displayed: '8', referencePrice: 9
+  });
+  assert.deepEqual(focusedManual, { price: '8', changed: false });
+
+  const catalog = Q.nextReferenceFieldValue({
+    priceManual: false, priceOrigin: 'catalog', displayed: '12', referencePrice: 8.781
+  });
+  assert.deepEqual(catalog, { price: '12', changed: false });
+});
+
+test('a fetched reference is dropped when the material or the typed price changed', () => {
+  const request = { material: 'PP 聚丙烯', rev: 1 };
+  assert.equal(Q.shouldApplyFetchedReference(request, { material: 'PP 聚丙烯', rev: 1 }), true);
+  assert.equal(Q.shouldApplyFetchedReference(request, { material: 'ABS', rev: 1 }), false);
+  assert.equal(Q.shouldApplyFetchedReference(request, { material: 'PP 聚丙烯', rev: 2 }), false);
+  assert.equal(Q.shouldApplyFetchedReference(request, null), false);
+  assert.equal(Q.shouldApplyFetchedReference(request, { material: '其他', rev: 1 }), false);
+});
+
 test('whatsapp numbers keep every digit', () => {
   assert.equal(Q.whatsappDigits('+852 9123-4567'), '85291234567');
 });

@@ -392,6 +392,32 @@
     return {price: 0, origin: 'none'};
   }
 
+  /**
+   * A reference-following line updates the stored price and the visible field
+   * together. A manual line is left untouched, including while the field is focused.
+   */
+  function nextReferenceFieldValue(state) {
+    state = state || {};
+    const displayed = state.displayed == null ? '' : String(state.displayed);
+    if (state.priceManual || state.priceOrigin !== 'reference' || !Number.isFinite(Number(state.referencePrice))) {
+      return { price: displayed, changed: false };
+    }
+    const price = String(state.referencePrice);
+    return { price, changed: price !== displayed };
+  }
+
+  /**
+   * After an awaited reference fetch, apply the quote only if the user has not
+   * switched material or edited the price since the click.
+   */
+  function shouldApplyFetchedReference(request, current) {
+    if (!request || !current) return false;
+    if (!current.material || current.material === '其他') return false;
+    if (current.material !== request.material) return false;
+    if (current.rev !== request.rev) return false;
+    return true;
+  }
+
   function formatQuoteTime(iso) {
     if (!iso) return '無行情時間';
     const d = new Date(iso);
@@ -431,6 +457,8 @@
     fetchMaterialReferences,
     applyReferenceToMaterials,
     effectiveMaterialPrice,
+    nextReferenceFieldValue,
+    shouldApplyFetchedReference,
     formatQuoteTime
   };
 });

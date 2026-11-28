@@ -895,6 +895,7 @@ function gv(id,def){return parseFloat(gs(id))||def||0;}
 const DEFAULT_MATS = QuoteCore.DEFAULT_MATS.map(m => Object.assign({}, m));
 let iqPriceManual = false;
 let iqPriceOrigin = 'catalog';
+let iqPriceRev = 0;
 
 function esc(s){
   return String(s ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
@@ -1337,7 +1338,7 @@ function buildPartItemsDOM(list, cur){
       <div class="field pmat-price-row" id="pmat-price-${i}">
         <label>原料單價（元/kg）</label>
         <input type="text" id="pmat-input-${i}" inputmode="decimal" value="${esc(p.matPrice??'')}" placeholder="可手動輸入，優先於行情"
-          oninput="partItems[${i}].matPrice=this.value;partItems[${i}].priceManual=true;partItems[${i}].priceOrigin='manual';updatePartPriceMeta(${i});debounce('pcost',updatePartCostPreviews,200)">
+          oninput="partItems[${i}].matPrice=this.value;partItems[${i}].priceManual=true;partItems[${i}].priceOrigin='manual';partItems[${i}].priceRev=(partItems[${i}].priceRev||0)+1;updatePartPriceMeta(${i});debounce('pcost',updatePartCostPreviews,200)">
         <div id="pmat-meta-${i}" class="${originClass(p.mat ? (p.priceOrigin || (p.priceManual ? 'manual' : 'catalog')) : '')}">${esc(originPrefix(p.mat ? (p.priceOrigin || (p.priceManual ? 'manual' : 'catalog')) : '') + referenceLine(p.mat, cur))}</div>
         <button type="button" class="btn-tiny" style="margin-top:6px" onclick="usePartReference(${i})">採用參考價</button>
       </div>
@@ -1495,14 +1496,17 @@ function updatePartPriceMeta(i){
 async function usePartReference(i){
   const p = partItems[i];
   if(!p || !p.mat || p.mat === '其他'){ toast('請先選擇有行情的原料'); return; }
+  const request = { material: p.mat, rev: p.priceRev || 0 };
   if(!referenceQuoteForName(p.mat)) await refreshMaterialReferences(false);
-  const q = referenceQuoteForName(p.mat);
+  const current = partItems[i];
+  if(!QuoteCore.shouldApplyFetchedReference(request, current && { material: current.mat, rev: current.priceRev || 0 })) return;
+  const q = referenceQuoteForName(current.mat);
   if(!q){ toast('此原料暫無行情，請手動輸入'); return; }
-  p.matPrice = String(q.pricePerKg);
-  p.priceManual = false;
-  p.priceOrigin = 'reference';
+  current.matPrice = String(q.pricePerKg);
+  current.priceManual = false;
+  current.priceOrigin = 'reference';
   const input = g('pmat-input-'+i);
-  if(input) input.value = p.matPrice;
+  if(input) input.value = current.matPrice;
   updatePartPriceMeta(i);
   calcPartsLive();
 }
@@ -1510,6 +1514,7 @@ async function usePartReference(i){
 function onPartMatChange(idx, sel){
   const p = partItems[idx];
   p.mat = sel.value;
+  p.priceRev = (p.priceRev || 0) + 1;
   if(!sel.value || sel.value === '其他'){
     p.matPrice = '';
     p.priceManual = true;
@@ -2225,9 +2230,17 @@ function applyLiveQuotesToOpenQuote(){
       }
       const q = referenceQuoteForName(p.mat);
       if(!q){ updatePartPriceMeta(i); return; }
-      p.matPrice = String(q.pricePerKg);
-      const input = g('pmat-input-'+i);
-      if(input && document.activeElement !== input) input.value = p.matPrice;
+      const next = QuoteCore.nextReferenceFieldValue({
+        priceManual: p.priceManual,
+        priceOrigin: p.priceOrigin,
+        displayed: p.matPrice,
+        referencePrice: q.pricePerKg
+      });
+      if(next.changed){
+        p.matPrice = next.price;
+        const input = g('pmat-input-'+i);
+        if(input) input.value = next.price;
+      }
       updatePartPriceMeta(i);
     });
     updatePartCostPreviews();
@@ -2237,7 +2250,15 @@ function applyLiveQuotesToOpenQuote(){
     if(!iqPriceManual && iqPriceOrigin === 'reference'){
       const q = referenceQuoteForName(gs('iq-mat'));
       const input = g('iq-matprice');
-      if(q && input && document.activeElement !== input) input.value = String(q.pricePerKg);
+      if(q && input){
+        const next = QuoteCore.nextReferenceFieldValue({
+          priceManual: false,
+          priceOrigin: 'reference',
+          displayed: input.value,
+          referencePrice: q.pricePerKg
+        });
+        if(next.changed) input.value = next.price;
+      }
     }
     updateIQPriceMeta();
     liveCalcIQ();
@@ -2803,6 +2824,7 @@ function updateIQMatSelect(mats) {
 function onIQMatPriceInput(){
   iqPriceManual = true;
   iqPriceOrigin = 'manual';
+  iqPriceRev = (iqPriceRev || 0) + 1;
   updateIQPriceMeta();
   liveCalcIQ();
 }
@@ -2819,7 +2841,9 @@ function updateIQPriceMeta(){
 async function useIQReferencePrice(){
   const name = gs('iq-mat');
   if(!name || name === '其他'){ toast('請先選擇有行情的原料'); return; }
+  const request = { material: name, rev: iqPriceRev || 0 };
   if(!referenceQuoteForName(name)) await refreshMaterialReferences(false);
+  if(!QuoteCore.shouldApplyFetchedReference(request, { material: gs('iq-mat'), rev: iqPriceRev || 0 })) return;
   const q = referenceQuoteForName(name);
   if(!q){ toast('此原料暫無行情，請手動輸入'); return; }
   iqPriceManual = false;
@@ -2830,6 +2854,7 @@ async function useIQReferencePrice(){
 }
 
 function onIQMatChange() {
+  iqPriceRev = (iqPriceRev || 0) + 1;
   const name = gs('iq-mat');
   const row = g('iq-matprice-row');
   if(row) row.style.display = '';
