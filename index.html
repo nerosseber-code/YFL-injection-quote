@@ -329,6 +329,14 @@ body.sc .contract-preview{font-family:'Noto Sans SC',sans-serif}
 .btn-save-settings:active{transform:scale(.98)}
 .tab-settings.active{color:var(--green)}
 .tab-settings.active::after{background:var(--green)}
+.mat-row{flex-wrap:wrap}
+.mat-ref{flex:1 0 100%;font-size:11px;color:var(--muted);line-height:1.45}
+.mat-lock{color:var(--text);font-weight:700}
+.btn-tiny{border:1px solid var(--border);background:var(--card2);color:var(--accent);border-radius:8px;padding:6px 8px;font-size:11px;cursor:pointer;font-family:inherit}
+.price-meta{font-size:11px;color:var(--muted);margin-top:4px;line-height:1.45}
+.price-meta.manual{color:#fbbf24}
+.price-meta.live{color:var(--green)}
+.currency-fixed{background:var(--card2);border:1.5px solid var(--border);border-radius:10px;padding:13px 14px;color:var(--text);font-size:15px}
 
 .contract-page{padding:16px;font-size:13px;line-height:1.6;color:var(--text)}
 .ct-header{text-align:center;margin-bottom:20px;padding-bottom:12px;border-bottom:2px solid var(--accent)}
@@ -356,6 +364,7 @@ body.sc .contract-preview{font-family:'Noto Sans SC',sans-serif}
 
 </style>
 <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+<script src="quote-core.js"></script>
 </head>
 <body>
 <div class="app">
@@ -502,12 +511,8 @@ body.sc .contract-preview{font-family:'Noto Sans SC',sans-serif}
             </select>
           </div>
           <div class="field">
-            <label>貨幣</label>
-            <select id="m-currency">
-              <option value="CNY">CNY 人民幣</option>
-              <option value="HKD">HKD 港幣</option>
-              <option value="USD">USD 美元</option>
-            </select>
+            <label data-i18n="lblDefaultCurrency">報價貨幣</label>
+            <div class="currency-fixed" data-i18n="quoteCurrencyValue">人民幣（CNY）</div>
           </div>
         </div>
         <div class="field">
@@ -583,12 +588,8 @@ body.sc .contract-preview{font-family:'Noto Sans SC',sans-serif}
             </select>
           </div>
           <div class="field">
-            <label>貨幣</label>
-            <select id="p-currency">
-              <option value="HKD">HKD 港幣</option>
-              <option value="CNY">CNY 人民幣</option>
-              <option value="USD">USD 美元</option>
-            </select>
+            <label data-i18n="lblDefaultCurrency">報價貨幣</label>
+            <div class="currency-fixed" data-i18n="quoteCurrencyValue">人民幣（CNY）</div>
           </div>
         </div>
         <div class="grid2">
@@ -668,9 +669,11 @@ body.sc .contract-preview{font-family:'Noto Sans SC',sans-serif}
             <option value="">請選擇...</option>
           </select>
         </div>
-        <div class="field" id="iq-matprice-row" style="display:none">
+        <div class="field" id="iq-matprice-row">
           <label>原料單價（元/kg）</label>
-          <input type="text" id="iq-matprice" inputmode="decimal" placeholder="手動輸入" oninput="liveCalcIQ()">
+          <input type="text" id="iq-matprice" inputmode="decimal" placeholder="可手動輸入，優先於行情" oninput="onIQMatPriceInput()">
+          <div id="iq-matprice-meta" class="price-meta">選擇原料後可帶入目錄價，或採用行情參考</div>
+          <button type="button" class="btn-tiny" style="margin-top:6px" onclick="useIQReferencePrice()">採用參考價</button>
         </div>
         <div class="grid2">
           <div class="field">
@@ -776,12 +779,8 @@ body.sc .contract-preview{font-family:'Noto Sans SC',sans-serif}
         <div class="settings-card">
           <div class="field"><label data-i18n="lblCompanyName">公司名稱（合同用）</label><input type="text" id="s-company" data-i18n-ph="phCompanyName" placeholder="例：香港XX塑膠製品有限公司"></div>
           <div class="field"><label data-i18n="lblCompanyNameEn">公司英文名稱</label><input type="text" id="s-company-en" placeholder="e.g. HK XX Plastics Ltd."></div>
-          <div class="field"><label data-i18n="lblDefaultCurrency">預設貨幣</label>
-            <select id="s-currency">
-              <option value="HKD">HKD 港幣</option>
-              <option value="CNY">CNY 人民幣</option>
-              <option value="USD">USD 美元</option>
-            </select>
+          <div class="field"><label data-i18n="lblDefaultCurrency">報價貨幣</label>
+            <div class="currency-fixed" data-i18n="quoteCurrencyValue">人民幣（CNY）</div>
           </div>
           <div class="field"><label>預設目標利潤率（%）</label><input type="text" id="s-profit" inputmode="decimal" placeholder="20" value="20"></div>
           <div class="field"><label>預設最低利潤率（%）</label><input type="text" id="s-min-profit" inputmode="decimal" placeholder="8" value="8"></div>
@@ -814,7 +813,9 @@ body.sc .contract-preview{font-family:'Noto Sans SC',sans-serif}
 
         <!-- Material Price Library -->
         <div class="section-hd" data-i18n="secMatLib">材料價格庫 <span class="cost-badge badge-var">VARIABLE</span></div>
-        <div class="settings-hint" data-i18n="hintMatLib">選擇原料時自動帶入當前市場價格，可隨時更新</div>
+        <div class="settings-hint" data-i18n="hintMatLib">選擇原料時帶入單價。手動輸入一律優先；PP、PE、PVC 可讀取大商所期貨主力作參考（非現貨牌號）。</div>
+        <div id="mat-ref-status" class="price-meta" style="margin:-4px 0 10px">尚未讀取行情</div>
+        <button type="button" class="btn-add-mat" onclick="refreshMaterialReferences(true)" style="margin-bottom:10px">↻ 讀取原料行情</button>
         <div class="mat-lib-list" id="mat-lib-list"></div>
         <button class="btn-add-mat" onclick="addMatRow()" data-i18n="btnAddMat">＋ 新增原料</button>
 
@@ -880,13 +881,86 @@ function gv(id,def){return parseFloat(gs(id))||def||0;}
 // ══════════════════════════════════════════
 // Settings
 // ══════════════════════════════════════════
-const DEFAULT_MATS = [
-  {name:'PP 聚丙烯',price:12},{name:'ABS',price:14},
-  {name:'PE 聚乙烯',price:11},{name:'PC 聚碳酸酯',price:32},
-  {name:'POM 聚甲醛',price:28},{name:'Nylon PA66',price:27},
-  {name:'TPE',price:22},{name:'PS 聚苯乙烯',price:14},
-  {name:'HIPS',price:13}
-];
+const DEFAULT_MATS = QuoteCore.DEFAULT_MATS.map(m => Object.assign({}, m));
+function ccy(){ return QuoteCore.QUOTE_CURRENCY; }
+let iqPriceManual = false;
+let iqPriceOrigin = 'catalog';
+let iqPriceRev = 0;
+
+function esc(s){
+  return String(s ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+}
+function loadCachedQuotes(){
+  try{
+    const raw = JSON.parse(localStorage.getItem('imq_mat_ref')||'null');
+    if(raw && Array.isArray(raw.quotes)) window._matQuotes = raw.quotes;
+  }catch(e){}
+}
+function referenceQuoteForName(name){
+  const feed = QuoteCore.feedForMaterial(name);
+  if(!feed || !Array.isArray(window._matQuotes)) return null;
+  return window._matQuotes.find(q => q.code === feed.code) || null;
+}
+function currentMaterials(){
+  const s = loadSettings();
+  const mats = (s.materials && s.materials.length) ? s.materials : DEFAULT_MATS;
+  if(window._matQuotes && window._matQuotes.length) return QuoteCore.applyReferenceToMaterials(mats, window._matQuotes);
+  return mats.map(m => Object.assign({}, m, {manual: m.manual !== false}));
+}
+function priceChoiceFor(name, priceManual, manualPrice){
+  const mat = currentMaterials().find(m => m.name === name);
+  const q = referenceQuoteForName(name);
+  return QuoteCore.effectiveMaterialPrice({
+    priceManual: !!priceManual,
+    manualPrice,
+    catalogPrice: mat ? mat.price : '',
+    catalogManual: mat ? mat.manual !== false : true,
+    referencePrice: q ? q.pricePerKg : (mat ? mat.referencePrice : '')
+  });
+}
+function referenceLine(name){
+  if(!name || name === '其他') return '可直接輸入單價；PP、PE、PVC 可帶出行情參考';
+  const q = referenceQuoteForName(name);
+  if(!q) return '此原料暫無免費即時行情，請手動輸入單價';
+  return '行情參考 '+Number(q.pricePerKg).toFixed(3)+' 元/kg · '+q.source+' · '+QuoteCore.formatQuoteTime(q.timestamp)+' · '+ccy();
+}
+function originClass(origin){
+  if(origin === 'manual') return 'price-meta manual';
+  if(origin === 'reference') return 'price-meta live';
+  return 'price-meta';
+}
+function originPrefix(origin){
+  if(origin === 'manual') return '手動單價（優先於行情） · ';
+  if(origin === 'reference') return '已採用行情 · ';
+  if(origin === 'catalog') return '目錄單價 · ';
+  return '';
+}
+function attachReference(part){
+  const q = referenceQuoteForName(part.mat);
+  if(!q) return part;
+  return Object.assign({}, part, {
+    priceSource: q.source,
+    priceAt: q.timestamp,
+    priceCurrency: ccy(),
+    referencePrice: q.pricePerKg
+  });
+}
+function partCostContext(){
+  const s = loadSettings();
+  return {
+    profitPct: gs('p-profit'),
+    minProfitPct: gs('p-min-profit'),
+    yieldPct: gs('p-defect'),
+    laborCoef: gs('p-labor-coef'),
+    orderQty: gs('p-order-qty'),
+    rent: s.rent, depr: s.depr, mgmt: s.mgmt, insurance: s.insurance,
+    workDays: s.workDays, dayVol: s.dayVol,
+    elecRate: s.elecRate, laborH: s.labor, machinesPerWorker: s.machinesPerWorker,
+    mode: currentPartsMode,
+    moldCost: gs('p-mold-cost'),
+    amortQty: gs('p-amortize')
+  };
+}
 
 function loadSettings(){
   try{return JSON.parse(localStorage.getItem('imq_settings'))||{};}catch{return {};}
@@ -963,8 +1037,6 @@ function openMoldQuote(mode){
   
   // Load defaults
   const s = loadSettings();
-  if(g('m-currency')) g('m-currency').value = s.currency||'CNY';
-  
   renderMoldItems();
   showPage('mold');
 }
@@ -1002,7 +1074,7 @@ function renderMoldItems(){
             oninput="moldItems[${i}].name=this.value">
         </div>
         <div class="field"><label>模具鋼材</label>
-          <select onchange="moldItems[${i}].steel=this.value">
+            <select onchange="moldItems[${i}].steel=this.value;autoMoldItemCost(${i},moldItems[${i}].type,this.value)">
             ${['p20:P20（一般）','718h:718H（高光）','h13:H13（高壽命）','s136:S136（防腐）'].map(o=>{
               const [v,l]=o.split(':');
               return `<option value="${v}" ${m.steel===v?'selected':''}>${l}</option>`;
@@ -1062,7 +1134,7 @@ function calcMoldQuote(){
   const total = moldItems.reduce((s,m)=>s+(parseFloat(m.cost)||0),0);
   if(!total){ toast('⚠️ 請至少填寫一副模具費用'); return; }
   
-  const cur = gs('m-currency')||'CNY';
+  const cur = ccy();
   const isShared = currentMoldMode === 'shared';
   const partyA = parseFloat(gs('m-party-a'))||0;
   const partyB = parseFloat(gs('m-party-b'))||0;
@@ -1086,7 +1158,7 @@ function calcMoldQuote(){
 }
 
 function showMoldResult(res){ lastResult = res;
-  const cur = res.currency;
+  const cur = ccy();
   const isShared = res.mode === 'mold_shared';
   const total = res.moldTotal;
   const owner = isShared ? (res.partyA > res.partyB ? '甲方' : res.partyB > res.partyA ? '乙方' : '雙方共有') : '甲方（客戶）';
@@ -1133,9 +1205,8 @@ function showMoldResult(res){ lastResult = res;
       </div>
 
       <button class="btn-calc" onclick="goHome()" style="background:var(--card2);margin-bottom:10px">← 返回主頁</button>
-      <button class="btn-calc" onclick="openContractModal()" style="background:linear-gradient(135deg,#6366f1,#818cf8);margin-bottom:10px">📄 生成合同 / Contract</button>
-      <button class="btn-calc" onclick="openContractModal()" style="background:linear-gradient(135deg,#6366f1,#818cf8);margin-bottom:10px">📄 生成合同 / Contract</button>
-     <button class="btn-calc" onclick="confirmMoldOrder('${res.qid}')" style="background:linear-gradient(135deg,var(--green),#059669);color:#0f172a">✅ 確認下單</button>
+      <button class="btn-calc" onclick="openContractModal()" style="background:linear-gradient(135deg,#6366f1,#818cf8);margin-bottom:10px">📄 生成合同</button>
+      <button class="btn-calc" onclick="confirmMoldOrder('${res.qid}')" style="background:linear-gradient(135deg,var(--green),#059669);color:#0f172a">✅ 確認下單</button>
     </div>`;
   
   g('result-title').textContent = '🏗️ 模具報價';
@@ -1156,8 +1227,6 @@ function openPartsQuote(mode){
   if(g('p-profit')) g('p-profit').value = s.profit||'20';
   if(g('p-min-profit')) g('p-min-profit').value = s.minProfit||'8';
   if(g('p-defect')) g('p-defect').value = s.defect||'97';
-  if(g('p-currency')) g('p-currency').value = s.currency||'HKD';
-  
   const banner = g('parts-mode-banner');
   const amortSection = g('parts-amortize-section');
   const title = g('parts-form-title');
@@ -1197,70 +1266,13 @@ function getMatOptions(selectedMat){
 }
 
 function calcPartCost(p){
-  const costs = getProductionCosts();
-  const w = parseFloat(p.weight)||0;
-  const matPr = parseFloat(p.matPrice)||0;
-  const runner = (parseFloat(p.runner)||8)/100;
-  const ton = parseInt(p.tonnage)||120;
-  const power = HAITIAN_POWER[ton]||22;
-  const cycle = parseFloat(p.cycle)||30;
-  const cavity = parseInt(p.cavity)||1;
-  const surface = parseFloat(p.surface)||0;
-  const pack = parseFloat(p.pack)||0;
-  const profit = (parseFloat(gs('p-profit'))||20)/100;
-  const minProfit = (parseFloat(gs('p-min-profit'))||8)/100;
-  const yieldRate = (parseFloat(gs('p-defect'))||97)/100;
-  const laborCoef = parseFloat(gs('p-labor-coef'))||0.7;
-
-  if(!w || !matPr) return null;
-
-  const pcsPerHour = (3600/cycle) * cavity;
-
-  // ── Fixed cost: order-qty based allocation ──
-  const ss = loadSettings();
-  const orderQty = parseFloat(gs('p-order-qty'))||0;
-  let fixedPerPc;
-  if(orderQty > 0 && pcsPerHour > 0){
-    const monthFixed = (parseFloat(ss.rent)||0)+(parseFloat(ss.depr)||0)+(parseFloat(ss.mgmt)||0)+(parseFloat(ss.insurance)||0);
-    const monthMachineHours = (parseFloat(ss.workDays)||22) * 8;
-    const orderHours = orderQty / pcsPerHour;
-    const usageRatio = Math.min(orderHours / monthMachineHours, 1);
-    fixedPerPc = monthFixed > 0 ? (monthFixed * usageRatio) / (orderQty * (yieldRate||1)) : costs.fixedPerPc;
-  } else {
-    fixedPerPc = costs.fixedPerPc;
-  }
-
-  // ── Material (water gate only) ──
-  const matCost = (w/1000) * matPr * (1 + runner);
-
-  // ── Machine ──
-  const elecPerPc = (power * costs.elecRate) / pcsPerHour;
-  const laborPerPc = (costs.laborH * laborCoef / costs.mPerWorker) / pcsPerHour;
-
-  // ── Public mold amortize ──
-  let amortPerPc = 0;
-  if(currentPartsMode === 'public'){
-    const moldCost = parseFloat(gs('p-mold-cost'))||0;
-    const amortQty = parseFloat(gs('p-amortize'))||1;
-    amortPerPc = amortQty>0 ? moldCost/amortQty : 0;
-  }
-
-  // ── Yield correction on total ──
-  const directCostRaw = matCost + elecPerPc + laborPerPc + fixedPerPc + surface + pack + amortPerPc;
-  const directCost = yieldRate > 0 ? directCostRaw / yieldRate : directCostRaw;
-
-  const unitPrice = directCost * (1 + profit);
-  const minPrice  = directCost * (1 + minProfit);
-
-  return {matCost, elecPerPc, laborPerPc, fixedPerPc, amortPerPc,
-          surface, pack, directCost, unitPrice, minPrice,
-          yieldRate, laborCoef, pcsPerHour, orderQty};
+  return QuoteCore.calcPartCost(p, partCostContext());
 }
 
 function renderPartItems(){
   const list = g('parts-list');
   if(!list) return;
-  const cur = gs('p-currency')||'HKD';
+  const cur = ccy();
   const s = loadSettings();
 
   // Only rebuild DOM if number of parts changed
@@ -1307,10 +1319,12 @@ function buildPartItemsDOM(list, cur){
           <option value="其他" ${p.mat==='其他'?'selected':''}>其他</option>
         </select>
       </div>
-      <div class="field pmat-price-row" id="pmat-price-${i}" style="${(!p.mat||p.mat==='其他')?'':'display:none'}">
+      <div class="field pmat-price-row" id="pmat-price-${i}">
         <label>原料單價（元/kg）</label>
-        <input type="text" inputmode="decimal" value="${p.matPrice??''}" placeholder="手動輸入"
-          oninput="partItems[${i}].matPrice=this.value;debounce(\'pcost\',updatePartCostPreviews,200)">
+        <input type="text" id="pmat-input-${i}" inputmode="decimal" value="${esc(p.matPrice??'')}" placeholder="可手動輸入，優先於行情"
+          oninput="partItems[${i}].matPrice=this.value;partItems[${i}].priceManual=true;partItems[${i}].priceOrigin='manual';partItems[${i}].priceRev=(partItems[${i}].priceRev||0)+1;updatePartPriceMeta(${i});debounce('pcost',updatePartCostPreviews,200)">
+        <div id="pmat-meta-${i}" class="${originClass(p.mat ? (p.priceOrigin || (p.priceManual ? 'manual' : 'catalog')) : '')}">${esc(originPrefix(p.mat ? (p.priceOrigin || (p.priceManual ? 'manual' : 'catalog')) : '') + referenceLine(p.mat))}</div>
+        <button type="button" class="btn-tiny" style="margin-top:6px" onclick="usePartReference(${i})">採用參考價</button>
       </div>
       <div class="grid2">
         <div class="field"><label>機器噸位</label>
@@ -1356,7 +1370,7 @@ function buildPartItemsDOM(list, cur){
 }
 
 function updatePartCostPreviews(cur){
-  cur = cur || gs('p-currency')||'HKD';
+  cur = cur || ccy();
   partItems.forEach((p,i)=>{
     const cost = calcPartCost(p);
     const unitPrice = cost ? cost.unitPrice : 0;
@@ -1416,7 +1430,7 @@ function updatePartCostPreviews(cur){
 }
 
 function updatePartsSummary(){
-  const cur = gs('p-currency')||'HKD';
+  const cur = ccy();
   const results = partItems.map((p,i)=>{
     const cost = calcPartCost(p);
     const qty = parseInt(p.qty)||0;
@@ -1453,15 +1467,53 @@ function updatePartsSummary(){
 }
 
 
+function updatePartPriceMeta(i){
+  const el = g('pmat-meta-'+i);
+  if(!el) return;
+  const p = partItems[i];
+  if(!p) return;
+  const origin = p.mat ? (p.priceOrigin || (p.priceManual ? 'manual' : 'catalog')) : '';
+  el.className = originClass(origin);
+  el.textContent = originPrefix(origin) + referenceLine(p.mat);
+}
+
+async function usePartReference(i){
+  const p = partItems[i];
+  if(!p || !p.mat || p.mat === '其他'){ toast('請先選擇有行情的原料'); return; }
+  const request = { material: p.mat, rev: p.priceRev || 0 };
+  if(!referenceQuoteForName(p.mat)) await refreshMaterialReferences(false);
+  const current = partItems[i];
+  if(!QuoteCore.shouldApplyFetchedReference(request, current && { material: current.mat, rev: current.priceRev || 0 })) return;
+  const q = referenceQuoteForName(current.mat);
+  if(!q){ toast('此原料暫無行情，請手動輸入'); return; }
+  current.matPrice = String(q.pricePerKg);
+  current.priceManual = false;
+  current.priceOrigin = 'reference';
+  const input = g('pmat-input-'+i);
+  if(input) input.value = current.matPrice;
+  updatePartPriceMeta(i);
+  calcPartsLive();
+}
+
 function onPartMatChange(idx, sel){
-  const selected = sel.options[sel.selectedIndex];
-  const price = selected.getAttribute('data-price');
-  partItems[idx].mat = sel.value;
-  const isOther = !sel.value || sel.value==='其他';
-  const row = g(`pmat-price-${idx}`);
-  if(row) row.style.display = isOther?'':'none';
-  if(price) partItems[idx].matPrice = price;
-  else if(isOther) partItems[idx].matPrice = '';
+  const p = partItems[idx];
+  p.mat = sel.value;
+  p.priceRev = (p.priceRev || 0) + 1;
+  if(!sel.value || sel.value === '其他'){
+    p.matPrice = '';
+    p.priceManual = true;
+    p.priceOrigin = 'manual';
+  } else {
+    const eff = priceChoiceFor(sel.value, false, '');
+    p.priceManual = false;
+    p.priceOrigin = eff.origin;
+    p.matPrice = eff.origin === 'none' ? '' : String(eff.price);
+  }
+  const input = g('pmat-input-'+idx);
+  if(input) input.value = p.matPrice || '';
+  const row = g('pmat-price-'+idx);
+  if(row) row.style.display = '';
+  updatePartPriceMeta(idx);
   calcPartsLive();
 }
 
@@ -1479,13 +1531,14 @@ function calcPartsQuote(){
   const valid = partItems.filter(p=>parseFloat(p.weight)>0&&parseFloat(p.matPrice)>0&&parseInt(p.qty)>0);
   if(!valid.length){ toast('⚠️ 請至少填寫一個零件（重量、原料、數量）'); return; }
   
-  const cur = gs('p-currency')||'HKD';
-  const results = valid.map((p,i)=>{
-    const cost = calcPartCost(p);
-    return {name:p.name, mat:p.mat, weight:parseFloat(p.weight), tonnage:parseInt(p.tonnage),
-            qty:parseInt(p.qty), unitPrice:cost.unitPrice, total:cost.unitPrice*parseInt(p.qty),
-            cost};
-  });
+  const cur = ccy();
+  const results = valid.map(p=>{
+    const enriched = attachReference(p);
+    const cost = calcPartCost(enriched);
+    if(!cost) return null;
+    return QuoteCore.summarizeQuotedPart(enriched, cost);
+  }).filter(Boolean);
+  if(!results.length){ toast('⚠️ 請至少填寫一個零件（重量、原料、數量）'); return; }
   
   const grandTotal = results.reduce((s,p)=>s+p.total,0);
   const grandQty = results.reduce((s,p)=>s+p.qty,0);
@@ -1511,7 +1564,7 @@ function calcPartsQuote(){
 }
 
 function showPartsResult(res){ lastResult = res;
-  const cur = res.currency;
+  const cur = ccy();
   const isPublic = res.mode === 'parts_public';
   
   const payMap = {d50:'訂金50%，交貨前付清',d30:'訂金30%，餘款月結',full:'全數預付',n30:'月結30天',n60:'月結60天'};
@@ -1539,23 +1592,29 @@ function showPartsResult(res){ lastResult = res;
             <th style="text-align:left;padding:4px 0">原料</th>
             <th style="text-align:right;padding:4px 0">數量</th>
             <th style="text-align:right;padding:4px 0">建議價</th>
-            <th style="text-align:right;padding:4px 0" style="color:#f59e0b">底價</th>
+            <th style="text-align:right;padding:4px 0;color:#f59e0b">底價</th>
             <th style="text-align:right;padding:4px 0">小計</th>
           </tr></thead>
           <tbody>
-            ${res.parts.map(p=>`<tr style="border-top:1px solid var(--border)">
-              <td style="padding:8px 0">${p.name}</td>
-              <td style="padding:8px 0;color:var(--muted)">${p.mat}</td>
-              <td style="padding:8px 0;text-align:right">${p.qty.toLocaleString()}</td>
-              <td style="padding:8px 0;text-align:right;font-family:'JetBrains Mono',monospace;color:var(--accent)">${cur} ${p.unitPrice.toFixed(2)}</td>
-              <td style="padding:8px 0;text-align:right;font-family:'JetBrains Mono',monospace">${cur} ${p.total.toFixed(0)}</td>
-            </tr>`).join('')}
+            ${(res.parts||[]).map(p=>{
+              const min = p.minPrice != null ? p.minPrice : (p.cost && p.cost.minPrice) || 0;
+              const origin = p.priceOrigin === 'manual' ? '手動' : p.priceOrigin === 'reference' ? '行情' : '';
+              return `<tr style="border-top:1px solid var(--border)">
+              <td style="padding:8px 0">${esc(p.name)}</td>
+              <td style="padding:8px 0;color:var(--muted)">${esc(p.mat)}${origin ? ' · '+origin : ''}</td>
+              <td style="padding:8px 0;text-align:right">${(p.qty||0).toLocaleString()}</td>
+              <td style="padding:8px 0;text-align:right;font-family:'JetBrains Mono',monospace;color:var(--accent)">${cur} ${Number(p.unitPrice||0).toFixed(2)}</td>
+              <td style="padding:8px 0;text-align:right;font-family:'JetBrains Mono',monospace;color:#f59e0b">${cur} ${Number(min).toFixed(2)}</td>
+              <td style="padding:8px 0;text-align:right;font-family:'JetBrains Mono',monospace">${cur} ${Number(p.total||0).toFixed(0)}</td>
+            </tr>`;
+            }).join('')}
           </tbody>
           <tfoot><tr style="border-top:2px solid var(--border);font-weight:700;font-size:14px">
-            <td colspan="3" style="padding:10px 0">合計</td>
-            <td colspan="2" style="padding:10px 0;text-align:right;color:var(--accent)">${cur} ${res.grandTotal.toFixed(0)}</td>
+            <td colspan="5" style="padding:10px 0">合計</td>
+            <td style="padding:10px 0;text-align:right;color:var(--accent)">${cur} ${Number(res.grandTotal||0).toFixed(0)}</td>
           </tfoot>
         </table>
+        ${(res.parts||[]).filter(p=>p.priceSource).map(p=>`<div class="price-meta">${esc(p.name)}：${p.priceOrigin==='manual'?'手動單價優先':'採用行情'} ${ccy()} ${Number(p.matPrice||0).toFixed(3)} 元/kg · ${esc(p.priceSource)} · ${esc(QuoteCore.formatQuoteTime(p.priceAt))}</div>`).join('')}
         ${isPublic?`<div style="font-size:11px;color:var(--muted);margin-top:8px;padding-top:8px;border-top:1px dashed var(--border)">* 報價已含生產成本，詳細成本分拆不作顯示</div>`:''}
       </div>
 
@@ -1623,9 +1682,9 @@ function updateStats(){
   if(g('stat-count'))g('stat-count').textContent=h.length;
   if(g('stat-today'))g('stat-today').textContent=h.filter(r=>r.date===today).length;
   const orders=JSON.parse(localStorage.getItem('imq_orders')||'[]');
-  const active=orders.filter(o=>o.status!=='paid');
-  if(g('stat-orders'))g('stat-orders').textContent=active.length;
-  if(g('stat-uncollected'))g('stat-uncollected').textContent=orders.filter(o=>o.status==='shipped').length;
+  const stats=QuoteCore.countOrderStats(orders);
+  if(g('stat-orders'))g('stat-orders').textContent=stats.active;
+  if(g('stat-uncollected'))g('stat-uncollected').textContent=stats.uncollected;
 }
 
 
@@ -1695,10 +1754,10 @@ const LANG = {
     secCompanyInfo:'公司資料',
     lblCompanyName:'公司名稱（合同用）', phCompanyName:'例：香港XX塑膠製品有限公司',
     lblCompanyNameEn:'公司英文名稱',
-    lblDefaultCurrency:'預設貨幣', lblDefaultProfit:'預設利潤率（%）',
+    lblDefaultCurrency:'報價貨幣', quoteCurrencyValue:'人民幣（CNY）', lblDefaultProfit:'預設利潤率（%）',
     secFixedDefaults:'固定成本預設值', hintFixedDefaults:'儲存後，每次開啟報價表單自動填入',
     secVarDefaults:'浮動成本預設值',
-    secMatLib:'材料價格庫', hintMatLib:'選擇原料時自動帶入當前市場價格，可隨時更新',
+    secMatLib:'材料價格庫', hintMatLib:'選擇原料時帶入單價。手動輸入一律優先；PP、PE、PVC 可讀取大商所期貨主力作參考（非現貨牌號）。',
     btnAddMat:'＋ 新增原料', btnSaveSettings:'💾 儲存所有設置',
     toastSettingsSaved:'✅ 設置已儲存，下次開表單自動帶入',
     matLibHeader:'材料', matLibPrice:'價格（元/kg）',
@@ -1837,10 +1896,10 @@ const LANG = {
     secCompanyInfo:'公司资料',
     lblCompanyName:'公司名称（合同用）', phCompanyName:'例：深圳XX塑胶制品有限公司',
     lblCompanyNameEn:'公司英文名称',
-    lblDefaultCurrency:'默认货币', lblDefaultProfit:'默认利润率（%）',
+    lblDefaultCurrency:'报价货币', quoteCurrencyValue:'人民币（CNY）', lblDefaultProfit:'默认利润率（%）',
     secFixedDefaults:'固定成本默认值', hintFixedDefaults:'保存后，每次打开报价表单自动填入',
     secVarDefaults:'浮动成本默认值',
-    secMatLib:'材料价格库', hintMatLib:'选择原料时自动带入当前市场价格，可随时更新',
+    secMatLib:'材料价格库', hintMatLib:'选择原料时带入单价。手动输入一律优先；PP、PE、PVC 可读取大商所期货主力作参考（非现货牌号）。',
     btnAddMat:'＋ 新增原料', btnSaveSettings:'💾 保存所有设置',
     toastSettingsSaved:'✅ 设置已保存，下次打开表单自动带入',
     matLibHeader:'材料', matLibPrice:'价格（元/kg）',
@@ -1969,7 +2028,16 @@ function setLang(lang) {
 // History
 // ══════════════════════════════════════════
 
-function loadHistory() { return JSON.parse(localStorage.getItem('imq_history')||'[]'); }
+function loadHistory() { return normalizeStoredCurrency(JSON.parse(localStorage.getItem('imq_history')||'[]'), 'imq_history'); }
+function normalizeStoredCurrency(list, key){
+  if(!Array.isArray(list)) return [];
+  let changed = false;
+  list.forEach(row => {
+    if(row && row.currency !== ccy()){ row.currency = ccy(); changed = true; }
+  });
+  if(changed) localStorage.setItem(key, JSON.stringify(list));
+  return list;
+}
 
 function showHistory(){ renderHistory(); showPage('history'); g('tab-home')?.classList.remove('active'); }
 function renderHistory() {
@@ -1994,7 +2062,7 @@ function renderHistory() {
   <button onclick="event.stopPropagation();deleteHistory(${i})" style="position:absolute;top:10px;right:10px;background:rgba(251,113,133,.15);border:1px solid rgba(251,113,133,.3);color:var(--red);width:28px;height:28px;border-radius:8px;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;line-height:1">✕</button>
   <div class="hc-top" style="padding-right:36px">
     <div class="hc-product">${h.product||h.parts?.map(p=>p.name).join('+')||'—'}</div>
-    <div class="hc-price" style="font-family:'JetBrains Mono',monospace">${h.currency||'HKD'} ${h.grandTotal?fmt(h.grandTotal):h.moldTotal?fmt(h.moldTotal):fmt(h.unitPrice||0)}</div>
+    <div class="hc-price" style="font-family:'JetBrains Mono',monospace">${ccy()} ${h.grandTotal?fmt(h.grandTotal):h.moldTotal?fmt(h.moldTotal):fmt(h.unitPrice||0)}</div>
   </div>
   <div class="hc-meta">
     <span class="hc-tag hc-tag-${modeColor[h.mode]||'gray'}">${modeLabel[h.mode]||h.mode||'—'}</span>
@@ -2051,7 +2119,6 @@ function openSettings() {
   // Company
   g('s-company').value = s.company||'';
   g('s-company-en').value = s.companyEn||'';
-  g('s-currency').value = s.currency||'HKD';
   g('s-profit').value = s.profit||'20';
   if(g('s-min-profit')) g('s-min-profit').value = s.minProfit||'8';
   // Fixed
@@ -2069,8 +2136,11 @@ function openSettings() {
   g('s-runner').value = s.runner||'8';
   g('s-pack').value = s.pack||'1.5';
   g('s-leadtime').value = s.leadtime||'15';
-  // Material lib
-  renderMatLib(s.materials || DEFAULT_MATS);
+  // Material lib — merge the last reference quotes without overwriting manual prices
+  let mats = s.materials || DEFAULT_MATS;
+  if(window._matQuotes && window._matQuotes.length) mats = QuoteCore.applyReferenceToMaterials(mats, window._matQuotes);
+  renderMatLib(mats);
+  refreshMaterialReferences(false);
   showPage('settings');
   document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
   g('tab-settings').classList.add('active');
@@ -2078,29 +2148,136 @@ function openSettings() {
 
 function renderMatLib(mats) {
   const list = g('mat-lib-list');
-  list.innerHTML = '';
-  mats.forEach((m, i) => {
-    const row = document.createElement('div');
-    row.className = 'mat-row';
-    row.innerHTML = `
-      <input class="mat-row-name" type="text" value="${m.name}" placeholder="材料名稱" data-idx="${i}">
-      <input class="mat-row-price" type="number" inputmode="decimal" value="${m.price}" placeholder="0" data-idx="${i}">
+  if(!list) return;
+  list.innerHTML = mats.map((m, i) => {
+    const q = referenceQuoteForName(m.name);
+    const refPrice = q ? q.pricePerKg : m.referencePrice;
+    const refSource = q ? q.source : (m.referenceSource || '');
+    const refAt = q ? q.timestamp : (m.referenceAt || '');
+    const refCurrency = q ? (q.currency || 'CNY') : (m.referenceCurrency || '');
+    const refCode = q ? q.code : (m.referenceCode || '');
+    const manual = m.manual !== false;
+    const refText = refPrice
+      ? ('行情參考 '+Number(refPrice).toFixed(3)+' 元/kg · '+refSource+' · '+QuoteCore.formatQuoteTime(refAt)+' · '+ccy())
+      : '此原料暫無免費即時行情';
+    return `<div class="mat-row" data-manual="${manual?'1':'0'}" data-ref-price="${esc(refPrice ?? '')}" data-ref-source="${esc(refSource)}" data-ref-at="${esc(refAt)}" data-ref-currency="${esc(refCurrency)}" data-ref-code="${esc(refCode)}">
+      <input class="mat-row-name" type="text" value="${esc(m.name)}" placeholder="材料名稱" oninput="onMatLibEdit(this)">
+      <input class="mat-row-price" type="number" inputmode="decimal" value="${esc(m.price)}" placeholder="0" oninput="onMatLibEdit(this)">
       <span class="mat-row-unit">元/kg</span>
-      <button class="mat-row-del" onclick="delMatRow(${i})">✕</button>`;
-    list.appendChild(row);
-  });
+      <button type="button" class="mat-row-del" onclick="delMatRow(${i})">✕</button>
+      <div class="mat-ref"><span class="mat-lock">${manual?'手動鎖定':'跟隨行情'}</span> · ${esc(refText)}
+        <button type="button" class="btn-tiny" style="margin-left:6px" onclick="useMatReference(this)">改用參考價</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function onMatLibEdit(el){
+  const row = el.closest('.mat-row');
+  if(!row) return;
+  row.dataset.manual = '1';
+  const tag = row.querySelector('.mat-lock');
+  if(tag) tag.textContent = '手動鎖定';
+}
+
+function useMatReference(btn){
+  const row = btn.closest('.mat-row');
+  const price = parseFloat(row.dataset.refPrice);
+  if(!Number.isFinite(price)){ toast('此原料沒有行情參考'); return; }
+  row.querySelector('.mat-row-price').value = String(price);
+  row.dataset.manual = '0';
+  const tag = row.querySelector('.mat-lock');
+  if(tag) tag.textContent = '跟隨行情';
+  toast('已改用參考價，儲存後新報價會帶入');
 }
 
 function getCurrentMats() {
-  const names = document.querySelectorAll('.mat-row-name');
-  const prices = document.querySelectorAll('.mat-row-price');
-  const mats = [];
-  names.forEach((n, i) => {
-    const name = n.value.trim();
-    const price = parseFloat(prices[i].value)||0;
-    if(name) mats.push({name, price});
-  });
-  return mats;
+  return [...document.querySelectorAll('#mat-lib-list .mat-row')].map(row => {
+    const nameEl = row.querySelector('.mat-row-name');
+    const priceEl = row.querySelector('.mat-row-price');
+    if(!nameEl || !priceEl) return null;
+    const name = nameEl.value.trim();
+    if(!name) return null;
+    const price = parseFloat(priceEl.value);
+    const mat = {name, price: Number.isFinite(price) ? price : 0, manual: row.dataset.manual !== '0'};
+    if(row.dataset.refPrice !== undefined && row.dataset.refPrice !== ''){
+      mat.referencePrice = parseFloat(row.dataset.refPrice);
+      mat.referenceSource = row.dataset.refSource || '';
+      mat.referenceAt = row.dataset.refAt || '';
+      mat.referenceCurrency = row.dataset.refCurrency || 'CNY';
+      mat.referenceCode = row.dataset.refCode || '';
+    }
+    return mat;
+  }).filter(Boolean);
+}
+
+function applyLiveQuotesToOpenQuote(){
+  if(!window._matQuotes) return;
+  const partsOpen = g('pg-parts') && !g('pg-parts').classList.contains('hidden');
+  if(partsOpen){
+    partItems.forEach((p, i) => {
+      if(p.priceManual || !p.mat || p.mat === '其他' || p.priceOrigin !== 'reference'){
+        updatePartPriceMeta(i);
+        return;
+      }
+      const q = referenceQuoteForName(p.mat);
+      if(!q){ updatePartPriceMeta(i); return; }
+      const next = QuoteCore.nextReferenceFieldValue({
+        priceManual: p.priceManual,
+        priceOrigin: p.priceOrigin,
+        displayed: p.matPrice,
+        referencePrice: q.pricePerKg
+      });
+      if(next.changed){
+        p.matPrice = next.price;
+        const input = g('pmat-input-'+i);
+        if(input) input.value = next.price;
+      }
+      updatePartPriceMeta(i);
+    });
+    updatePartCostPreviews();
+  }
+  const iqOpen = g('pg-inquiry') && !g('pg-inquiry').classList.contains('hidden');
+  if(iqOpen){
+    if(!iqPriceManual && iqPriceOrigin === 'reference'){
+      const q = referenceQuoteForName(gs('iq-mat'));
+      const input = g('iq-matprice');
+      if(q && input){
+        const next = QuoteCore.nextReferenceFieldValue({
+          priceManual: false,
+          priceOrigin: 'reference',
+          displayed: input.value,
+          referencePrice: q.pricePerKg
+        });
+        if(next.changed) input.value = next.price;
+      }
+    }
+    updateIQPriceMeta();
+    liveCalcIQ();
+  }
+}
+
+async function refreshMaterialReferences(manual){
+  const status = g('mat-ref-status');
+  if(status) status.textContent = '正在讀取大商所期貨行情…';
+  try{
+    const quotes = await QuoteCore.fetchMaterialReferences();
+    window._matQuotes = quotes;
+    localStorage.setItem('imq_mat_ref', JSON.stringify({quotes, fetchedAt: new Date().toISOString()}));
+    if(g('mat-lib-list') && g('pg-settings') && !g('pg-settings').classList.contains('hidden')){
+      renderMatLib(QuoteCore.applyReferenceToMaterials(getCurrentMats(), quotes));
+    }
+    applyLiveQuotesToOpenQuote();
+    const when = QuoteCore.formatQuoteTime(quotes[0] && quotes[0].timestamp);
+    if(status) status.textContent = '行情已更新 · '+when+' · 手動單價不會被覆蓋';
+    if(manual) toast('✅ 已更新原料行情');
+    return quotes;
+  }catch(e){
+    const msg = (e && e.message) ? e.message : '讀取失敗';
+    if(status) status.textContent = '讀取行情失敗，仍可手動輸入單價。（'+msg+'）';
+    if(manual) toast('⚠️ 讀取行情失敗，請手動輸入單價');
+    return null;
+  }
 }
 
 function addMatRow() {
@@ -2124,7 +2301,7 @@ function saveSettings() {
   const s = {
     company: g('s-company').value.trim(),
     companyEn: g('s-company-en').value.trim(),
-    currency: g('s-currency').value,
+    currency: ccy(),
     profit: g('s-profit').value,
     minProfit: g('s-min-profit')?.value || '8',
     rent: g('s-rent').value,
@@ -2178,12 +2355,11 @@ function applySettingsToForm(prefix) {
   set(prefix+'-pack', s.pack||'1.5');
   set(prefix+'-leadtime', s.leadtime||'15');
   set(prefix+'-profit', s.profit||'20');
-  if(s.currency && g(prefix+'-currency')) g(prefix+'-currency').value = s.currency;
   // Material select — update options with prices
   updateMatSelectOptions(prefix, s.materials||DEFAULT_MATS);
   // Hide price field by default (shown only for 其他)
   const priceRow = g(prefix+'-matprice-row');
-  if(priceRow) priceRow.style.display = 'none';
+  if(priceRow) priceRow.style.display = '';
 }
 
 function updateMatSelectOptions(prefix, mats) {
@@ -2221,7 +2397,7 @@ function getCompanyNameEn() {
 function shareQuote() {
   if(!lastResult){ toast(t('toastNeedCalc')); return; }
   const r=lastResult;
-  const text=`【${t('shareTitle')}】${r.qid}\n${t('shareProduct')}：${r.product||'—'}\n${t('shareCustomer')}：${r.customer||'—'}\n${t('shareQty')}：${fmtI(r.qty)}${t('pUnit')}\n${t('shareUnit')}：${r.currency} ${fmt(r.unitPrice)}/${t('pUnit')}\n${t('shareTotal')}：${r.currency} ${fmt(r.totalPrice)}\n${t('shareLead')}：${r.leadtime}\n${t('shareDate')}：${r.date}`;
+  const text=`【${t('shareTitle')}】${r.qid}\n${t('shareProduct')}：${r.product||'—'}\n${t('shareCustomer')}：${r.customer||'—'}\n${t('shareQty')}：${fmtI(r.qty)}${t('pUnit')}\n${t('shareUnit')}：${ccy()} ${fmt(r.unitPrice)}/${t('pUnit')}\n${t('shareTotal')}：${ccy()} ${fmt(r.totalPrice)}\n${t('shareLead')}：${r.leadtime}\n${t('shareDate')}：${r.date}`;
   if(navigator.share) navigator.share({title:t('shareTitle'),text}).catch(()=>copyText(text));
   else copyText(text);
 }
@@ -2261,7 +2437,7 @@ let orderFilter = 'all';
 
 function loadCustomers() { return JSON.parse(localStorage.getItem('imq_customers')||'[]'); }
 function saveCustomers(arr) { localStorage.setItem('imq_customers', JSON.stringify(arr)); }
-function loadOrders() { return JSON.parse(localStorage.getItem('imq_orders')||'[]'); }
+function loadOrders() { return normalizeStoredCurrency(JSON.parse(localStorage.getItem('imq_orders')||'[]'), 'imq_orders'); }
 function saveOrders(arr) { localStorage.setItem('imq_orders', JSON.stringify(arr)); }
 
 // ── Confirm Order (from result page) ──
@@ -2303,7 +2479,7 @@ function confirmOrder() {
     qty: r.qty,
     unitPrice: r.unitPrice,
     totalPrice: r.totalPrice,
-    currency: r.currency,
+    currency: ccy(),
     leadtime: r.leadtime,
     payment: r.payment,
     mode: r.mode,
@@ -2364,7 +2540,7 @@ function renderCustomers() {
       <div class="cust-quotes-count">報價記錄：${c.quoteIds?.length||0} 份 　活躍訂單：${activeOrders} 張</div>
       <div class="cust-actions" onclick="event.stopPropagation()">
         ${c.phone?`<button class="cust-action-btn" onclick="window.location='tel:${c.phone}'">📞 致電</button>`:''}
-        ${c.whatsapp?`<button class="cust-action-btn" onclick="window.open('https://wa.me/${c.whatsapp.replace(/[^0-9]/,'')}')">💬 WhatsApp</button>`:''}
+        ${c.whatsapp?`<button class="cust-action-btn" onclick="window.open('https://wa.me/${QuoteCore.whatsappDigits(c.whatsapp)}')">💬 WhatsApp</button>`:''}
         ${c.email?`<button class="cust-action-btn" onclick="window.location='mailto:${c.email}'">✉️ Email</button>`:''}
       </div>
     </div>`;
@@ -2468,12 +2644,13 @@ function filterOrders(filter) {
 function showInquiryResult(h){
   lastResult = h;
   g('result-title').textContent = '🔍 詢價報告';
-  const cur = h.currency||'HKD';
+  const cur = ccy();
   const content = `<div style="padding:16px">
     <div style="background:var(--card);border-radius:var(--radius);padding:16px;margin-bottom:14px">
       <div style="font-size:12px;color:var(--muted);margin-bottom:4px">${h.qid||''} · ${h.date||''}</div>
       <div style="font-size:20px;font-weight:700;margin-bottom:8px">${h.product||'詢價報告'}</div>
-      <div style="font-size:13px;color:var(--muted)">客戶：${h.customer||'—'}</div>
+      <div style="font-size:13px;color:var(--muted)">客戶：${esc(h.customer||'—')}</div>
+      ${h.priceSource?`<div class="price-meta">${h.priceOrigin==='manual'?'手動單價優先':'原料價格'} ${ccy()} ${Number(h.matPrice||0).toFixed(3)} 元/kg · ${esc(h.priceSource)} · ${esc(QuoteCore.formatQuoteTime(h.priceAt))}</div>`:''}
     </div>
     <div style="background:var(--card);border-radius:var(--radius);padding:16px;margin-bottom:14px">
       <div style="font-size:13px;color:var(--muted);margin-bottom:8px">報價詳情</div>
@@ -2504,7 +2681,7 @@ function renderOrders() {
     return `<div class="order-card" onclick="openOrderDetail('${o.id}')">
       <div class="order-card-top">
         <div class="order-product">${o.product||'—'}</div>
-        <div class="order-amount">${o.currency} ${fmt(o.totalPrice)}</div>
+        <div class="order-amount">${ccy()} ${fmt(o.totalPrice)}</div>
       </div>
       <div class="order-status-badge ostatus-${o.status}">${ORDER_STATUS_LABELS[o.status]}</div>
       <div class="order-progress">${steps}</div>
@@ -2512,7 +2689,7 @@ function renderOrders() {
         <span class="order-tag">👤 ${o.customer||'—'}</span>
         <span class="order-tag">📋 ${o.qid}</span>
         <span class="order-tag">${fmtI(o.qty)} 件</span>
-        <span class="order-tag">${o.currency} ${fmt(o.unitPrice)}/件</span>
+        <span class="order-tag">${ccy()} ${fmt(o.unitPrice)}/件</span>
         <span class="order-tag">📅 ${o.createdAt}</span>
       </div>
     </div>`;
@@ -2535,8 +2712,8 @@ function openOrderDetail(id) {
         <div><div style="color:var(--muted);font-size:10px">客戶</div>${o.customer||'—'}</div>
         <div><div style="color:var(--muted);font-size:10px">報價單號</div>${o.qid}</div>
         <div><div style="color:var(--muted);font-size:10px">數量</div>${fmtI(o.qty)} 件</div>
-        <div><div style="color:var(--muted);font-size:10px">單價</div>${o.currency} ${fmt(o.unitPrice)}</div>
-        <div><div style="color:var(--muted);font-size:10px">總金額</div><span style="color:var(--accent);font-weight:700">${o.currency} ${fmt(o.totalPrice)}</span></div>
+        <div><div style="color:var(--muted);font-size:10px">單價</div>${ccy()} ${fmt(o.unitPrice)}</div>
+        <div><div style="color:var(--muted);font-size:10px">總金額</div><span style="color:var(--accent);font-weight:700">${ccy()} ${fmt(o.totalPrice)}</span></div>
         <div><div style="color:var(--muted);font-size:10px">交貨期</div>${o.leadtime||'—'}</div>
       </div>
     </div>
@@ -2590,14 +2767,11 @@ function closeOrderModal(e) {
 }
 
 function updateHomeOrderStats() {
-  const orders = loadOrders();
-  const active = orders.filter(o=>o.status!=='collected').length;
-  const uncollected = orders.filter(o=>o.status==='shipped').length;
-  // Update quick stats if elements exist
+  const stats = QuoteCore.countOrderStats(loadOrders());
   const elActive = g('stat-orders');
   const elUncollected = g('stat-uncollected');
-  if(elActive) elActive.textContent = active;
-  if(elUncollected) elUncollected.textContent = uncollected;
+  if(elActive) elActive.textContent = stats.active;
+  if(elUncollected) elUncollected.textContent = stats.uncollected;
 }
 
 
@@ -2616,8 +2790,8 @@ function openInquiry() {
   if(g('iq-min-profit')) g('iq-min-profit').value = s.minProfit||'8';
   // Set default tonnage power
   onIQTonnageChange();
-  // Render parts
   renderIQParts();
+  updateIQPriceMeta();
   showPage('inquiry');
   document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
 }
@@ -2638,32 +2812,67 @@ function updateIQMatSelect(mats) {
   sel.appendChild(other);
 }
 
+function onIQMatPriceInput(){
+  iqPriceManual = true;
+  iqPriceOrigin = 'manual';
+  iqPriceRev = (iqPriceRev || 0) + 1;
+  updateIQPriceMeta();
+  liveCalcIQ();
+}
+
+function updateIQPriceMeta(){
+  const el = g('iq-matprice-meta');
+  if(!el) return;
+  const name = gs('iq-mat');
+  const origin = name ? iqPriceOrigin : '';
+  el.className = originClass(origin);
+  el.textContent = originPrefix(origin) + referenceLine(name);
+}
+
+async function useIQReferencePrice(){
+  const name = gs('iq-mat');
+  if(!name || name === '其他'){ toast('請先選擇有行情的原料'); return; }
+  const request = { material: name, rev: iqPriceRev || 0 };
+  if(!referenceQuoteForName(name)) await refreshMaterialReferences(false);
+  if(!QuoteCore.shouldApplyFetchedReference(request, { material: gs('iq-mat'), rev: iqPriceRev || 0 })) return;
+  const q = referenceQuoteForName(name);
+  if(!q){ toast('此原料暫無行情，請手動輸入'); return; }
+  iqPriceManual = false;
+  iqPriceOrigin = 'reference';
+  if(g('iq-matprice')) g('iq-matprice').value = String(q.pricePerKg);
+  updateIQPriceMeta();
+  liveCalcIQ();
+}
+
 function onIQMatChange() {
-  const sel = g('iq-mat');
-  const selected = sel.options[sel.selectedIndex];
-  const price = selected.getAttribute('data-price');
-  const isOther = sel.value === '其他' || sel.value === '';
-  // Show manual price input only for "其他" or empty
-  g('iq-matprice-row').style.display = isOther ? '' : 'none';
-  if(price) {
-    g('iq-matprice').value = price;
-    // iq-matprice-hidden removed
-  } else if(isOther) {
-    g('iq-matprice').value = '';
-    // iq-matprice-hidden removed
+  iqPriceRev = (iqPriceRev || 0) + 1;
+  const name = gs('iq-mat');
+  const row = g('iq-matprice-row');
+  if(row) row.style.display = '';
+  if(!name || name === '其他'){
+    iqPriceManual = true;
+    iqPriceOrigin = 'manual';
+    if(g('iq-matprice')) g('iq-matprice').value = '';
+  } else {
+    const eff = priceChoiceFor(name, false, '');
+    iqPriceManual = false;
+    iqPriceOrigin = eff.origin;
+    if(g('iq-matprice')) g('iq-matprice').value = eff.origin === 'none' ? '' : String(eff.price);
   }
+  updateIQPriceMeta();
   liveCalcIQ();
 }
 
 
 function onMatChange(p) {
   const sel = g(p+'-mat');
+  if(!sel) return;
   const selected = sel.options[sel.selectedIndex];
-  const price = selected.getAttribute('data-price');
-  const isOther = sel.value === '其他' || sel.value === '';
+  const price = selected ? selected.getAttribute('data-price') : '';
   const row = g(p+'-matprice-row');
-  if(row) row.style.display = isOther ? '' : 'none';
-  if(price) g(p+'-matprice').value = price;
+  if(row) row.style.display = '';
+  const input = g(p+'-matprice');
+  if(input && price && input.dataset.manual !== '1') input.value = price;
   liveCalcIQ();
 }
 
@@ -2706,46 +2915,27 @@ function updateIQPart(idx, field, val) {
 
 function liveCalcIQ() {
   const s = loadSettings();
-  const matSel = g('iq-mat');
-  const matSelected = matSel?.options[matSel?.selectedIndex];
-  const matPr = parseFloat(matSelected?.getAttribute('data-price') || g('iq-matprice')?.value)||0;
-  const power = parseFloat(g('iq-power')?.value)||22;
-  const cycle = parseFloat(g('iq-cycle')?.value)||30;
-  const cavity = parseInt(g('iq-cavity')?.value)||1;
   const qty = parseFloat(g('iq-qty')?.value)||0;
-  const profit = (parseFloat(g('iq-profit')?.value)||20)/100;
-  const minProfit = (parseFloat(g('iq-min-profit')?.value)||8)/100;
-  const elecRate = parseFloat(s.elecRate||'0.85');
-  const laborH = parseFloat(s.labor||'50');
-  const machinesPerWorker = parseFloat(s.machinesPerWorker||'1');
-  const runner = parseFloat(s.runner||'8')/100;
-  const yieldRate = parseFloat(s.defect||'97')/100;
-
-  const pcsPerHour = (3600/cycle)*cavity;
-  const elecPerPc = (power * elecRate) / pcsPerHour;
-  const laborPerPc = (laborH / machinesPerWorker) / pcsPerHour;
-
-  // ── Fixed cost: order-qty based (same as calcPartCost) ──
-  const monthFixed = (parseFloat(s.rent)||0)+(parseFloat(s.depr)||0)+(parseFloat(s.mgmt)||0)+(parseFloat(s.insurance)||0);
-  let fixedPerPc = 0;
-  if(qty > 0 && pcsPerHour > 0 && monthFixed > 0){
-    const monthMachineHours = (parseFloat(s.workDays)||22) * 8;
-    const usageRatio = Math.min((qty/pcsPerHour) / monthMachineHours, 1);
-    fixedPerPc = (monthFixed * usageRatio) / (qty * (yieldRate||1));
-  }
-
-  // ── Per part costs ──
-  const partResults = iqParts.map(p => {
-    const w = parseFloat(p.weight)||0;
-    if(!w) return {partNo:p.partNo, weight:0, matCost:0, directCost:0, unitPrice:0, minPrice:0};
-    const matCost = (w/1000) * matPr * (1+runner);
-    const directCostRaw = matCost + elecPerPc + laborPerPc + fixedPerPc;
-    const directCost = yieldRate > 0 ? directCostRaw/yieldRate : directCostRaw;
-    return {partNo:p.partNo, weight:w, matCost, directCost,
-            unitPrice: directCost*(1+profit), minPrice: directCost*(1+minProfit)};
+  const result = QuoteCore.calcInquiry({
+    parts: iqParts,
+    matPrice: gs('iq-matprice'),
+    power: gs('iq-power'),
+    cycle: gs('iq-cycle'),
+    cavity: gs('iq-cavity'),
+    qty: gs('iq-qty'),
+    profitPct: gs('iq-profit'),
+    minProfitPct: gs('iq-min-profit'),
+    elecRate: s.elecRate,
+    laborH: s.labor,
+    machinesPerWorker: s.machinesPerWorker,
+    runnerPct: s.runner,
+    yieldPct: s.defect,
+    rent: s.rent, depr: s.depr, mgmt: s.mgmt, insurance: s.insurance,
+    workDays: s.workDays
   });
+  const {partResults, elecPerPc, laborPerPc, fixedPerPc, totalUnitPrice, totalMinPrice} = result;
 
-  const cur = s.currency||'CNY';
+  const cur = ccy();
   const f3 = n=>n.toFixed(3);
   const f2 = n=>n.toFixed(2);
   const validParts = partResults.filter(p=>p.weight>0);
@@ -2756,14 +2946,12 @@ function liveCalcIQ() {
   if(g('iq-p-labor')) g('iq-p-labor').textContent = `${cur} ${f3(laborPerPc)}`;
   if(g('iq-p-fixed')) g('iq-p-fixed').textContent = fixedPerPc>0 ? `${cur} ${f3(fixedPerPc)}` : qty>0?'(固定成本為0)':'(請輸入數量)';
 
-  const totalUnitPrice = partResults.reduce((a,p)=>a+p.unitPrice,0);
-  const totalMinPrice  = partResults.reduce((a,p)=>a+p.minPrice,0);
   if(g('iq-p-unit'))     g('iq-p-unit').textContent     = `${cur} ${f2(totalUnitPrice)}`;
   if(g('iq-p-min'))      g('iq-p-min').textContent      = `${cur} ${f2(totalMinPrice)}`;
   if(g('iq-prev-total')) g('iq-prev-total').textContent = qty>0 ? `${cur} ${(totalUnitPrice*qty).toLocaleString('zh-TW',{maximumFractionDigits:0})}` : '—';
 
   if(validParts.length) renderIQSummary(partResults, cur);
-  return {partResults, elecPerPc, laborPerPc, fixedPerPc, totalUnitPrice, totalMinPrice};
+  return result;
 }
 
 function renderIQSummary(parts, cur) {
@@ -2796,30 +2984,35 @@ function renderIQSummary(parts, cur) {
 function calcInquiry() {
   const result = liveCalcIQ();
   if(!result) return;
-  const {partResults, totalUnitCost} = result;
-  const validParts = partResults.filter(p=>p.weight>0);
+  const validParts = result.partResults.filter(p=>p.weight>0);
   if(!validParts.length){ toast('⚠️ 請填寫至少一個零件重量'); return; }
-  toast('✅ 預報價已生成，見匯總表');
-  // Save to history as inquiry type
   const s = loadSettings();
-  const cur = s.currency||'CNY';
   const qty = parseFloat(g('iq-qty')?.value)||0;
-  if(qty>0) {
-    const h = JSON.parse(localStorage.getItem('imq_history')||'[]');
-    h.unshift({
-      qid:'INQ-'+Date.now().toString().slice(-6),
-      date: new Date().toLocaleDateString('zh-TW'),
-      mode:'inquiry',
-      customer: g('iq-cust')?.value||'',
-      contact: g('iq-contact')?.value||'',
-      product: g('iq-prod')?.value||'',
-      qty, unitPrice:totalUnitCost, totalPrice:totalUnitCost*qty,
-      currency:cur
-    });
-    if(h.length>100) h.splice(100);
-    localStorage.setItem('imq_history', JSON.stringify(h));
-    updateStats();
+  const saved = QuoteCore.buildInquiryHistory(result, {
+    qid:'INQ-'+Date.now().toString().slice(-6),
+    date: new Date().toLocaleDateString('zh-TW'),
+    qty,
+    currency: ccy(),
+    customer: g('iq-cust')?.value||'',
+    contact: g('iq-contact')?.value||'',
+    product: g('iq-prod')?.value||''
+  });
+  saved.material = gs('iq-mat');
+  saved.matPrice = result.matPrice;
+  saved.priceOrigin = iqPriceOrigin;
+  const q = referenceQuoteForName(saved.material);
+  if(q){
+    saved.priceSource = q.source;
+    saved.priceAt = q.timestamp;
+    saved.priceCurrency = ccy();
+    saved.referencePrice = q.pricePerKg;
   }
+  const h = JSON.parse(localStorage.getItem('imq_history')||'[]');
+  h.unshift(saved);
+  if(h.length>100) h.splice(100);
+  localStorage.setItem('imq_history', JSON.stringify(h));
+  updateStats();
+  toast('✅ 預報價已生成，見匯總表');
 }
 
 
@@ -2851,7 +3044,7 @@ function getPaymentEN(val) {
 function buildContractHTML() {
   const r = lastResult;
   if(!r){ g('contract-content').innerHTML='<p style="color:var(--muted);padding:20px;text-align:center">無報價數據</p>'; return; }
-  const cur = r.currency||'HKD';
+  const cur = ccy();
   const co = getCompanyName();
   const coEn = getCompanyNameEn();
   const payMap = {d50:'訂金50%，交貨前付清',d30:'訂金30%，餘款月結',full:'全數預付',n30:'月結30天',n60:'月結60天',d100:'全款到賬後開模'};
@@ -3015,9 +3208,16 @@ function fileToBase64(file){
 
 // ── Core Anthropic Vision call ──
 async function callVision(base64, mediaType, prompt){
+  const key = (typeof globalThis !== 'undefined' && globalThis.IMQ_ANTHROPIC_API_KEY) || '';
+  if(!key) throw new Error('未設定影像辨識金鑰，請改為手動輸入');
   const resp = await fetch('https://api.anthropic.com/v1/messages',{
     method:'POST',
-    headers:{'Content-Type':'application/json'},
+    headers:{
+      'Content-Type':'application/json',
+      'x-api-key': key,
+      'anthropic-version': '2023-06-01',
+      'anthropic-dangerous-direct-browser-access': 'true'
+    },
     body: JSON.stringify({
       model:'claude-sonnet-4-20250514',
       max_tokens:1000,
@@ -3068,11 +3268,16 @@ function applyPartSuggestion(idx, r){
   if(r.material){
     const mats = (loadSettings().materials||DEFAULT_MATS);
     const match = mats.find(m=>m.name.toLowerCase().includes(r.material.toLowerCase())||r.material.toLowerCase().includes(m.name.split(' ')[0].toLowerCase()));
-    if(match){ p.mat=match.name; p.matPrice=String(match.price); }
+    if(match){
+      p.mat=match.name;
+      p.matPrice=String(match.price);
+      p.priceManual=false;
+      p.priceOrigin = match.manual===false ? 'reference' : 'catalog';
+    }
   }
   // Rebuild DOM for all parts to show new values
   const list = g('parts-list');
-  if(list) buildPartItemsDOM(list, gs('p-currency')||'HKD');
+  if(list) buildPartItemsDOM(list, ccy());
   debounce('pcost',updatePartCostPreviews,100);
   if(r.notes) toast('💡 '+r.notes);
 }
@@ -3135,7 +3340,7 @@ function scanOldQuote(target){
       const {b64,type} = await fileToBase64(file);
       const r = await callVision(b64, type,
         `識別這張報價單或合同的數據，只返回JSON，不要其他文字：
-{"customer":"客戶名稱","contact":"聯絡人","product":"產品名稱","material":"材料","weight_g":件重克數或null,"qty":數量或null,"unit_price":單價或null,"currency":"HKD/CNY/USD","payment":"付款方式","notes":"備注"}`
+{"customer":"客戶名稱","contact":"聯絡人","product":"產品名稱","material":"材料","weight_g":件重克數或null,"qty":數量或null,"unit_price":單價或null,"payment":"付款方式","notes":"備注"}`
       );
       applyOldQuote(target, r);
       toast('✅ 報價單識別完成，已自動填入');
@@ -3152,7 +3357,6 @@ function applyOldQuote(target, r){
   if(target==='inquiry'){
     setVal('iq-cust',    r.customer);
     setVal('iq-prod', r.product);
-    if(r.currency && g('iq-currency')) g('iq-currency').value = r.currency;
     // Fill first IQ part if weight available
     if(r.weight_g && iqParts[0]){
       iqParts[0].weight = String(r.weight_g);
@@ -3163,12 +3367,11 @@ function applyOldQuote(target, r){
     setVal('p-cust',    r.customer);
     setVal('p-contact', r.contact);
     setVal('p-prod',    r.product);
-    if(r.currency && g('p-currency')) g('p-currency').value = r.currency;
     if(r.weight_g && partItems[0]){
       partItems[0].weight = String(r.weight_g);
       partItems[0].name   = r.product||partItems[0].name;
       const list=g('parts-list');
-      if(list) buildPartItemsDOM(list, r.currency||'HKD');
+      if(list) buildPartItemsDOM(list, ccy());
       debounce('pcost',updatePartCostPreviews,100);
     }
   }
@@ -3187,17 +3390,24 @@ const SB_URL = 'https://oqszkhmaeenfijgbvcdx.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9xc3praG1hZWVuZmlqZ2J2Y2R4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzIyNzc4NDksImV4cCI6MjA4Nzg1Mzg0OX0.kj9SYeLjvlBeBXjQuhhP9QovXZ_MGOmr8_xnShbuXnQ';
 
 async function sbFetch(table, method='GET', body=null, id=null) {
-  const url = id ? `${SB_URL}/rest/v1/${table}?id=eq.${id}` : `${SB_URL}/rest/v1/${table}`;
+  const url = id ? `${SB_URL}/rest/v1/${table}?id=eq.${encodeURIComponent(id)}` : `${SB_URL}/rest/v1/${table}`;
   const headers = {
     'apikey': SB_KEY,
     'Authorization': `Bearer ${SB_KEY}`,
     'Content-Type': 'application/json',
-    'Prefer': method==='POST' ? 'return=minimal' : 'return=representation'
+    'Prefer': QuoteCore.supabasePrefer(method)
   };
-  if(method==='PATCH'||method==='DELETE') headers['Prefer']='return=minimal';
   const res = await fetch(url, {method, headers, body: body ? JSON.stringify(body) : null});
-  if(method==='GET') return await res.json();
-  return res.ok;
+  if(!res.ok){
+    const detail = await res.text().catch(()=> '');
+    throw new Error('雲端請求失敗 '+res.status+(detail ? ' '+detail.slice(0, 120) : ''));
+  }
+  if(method==='GET'){
+    const data = await res.json();
+    if(!Array.isArray(data)) throw new Error('雲端回應不是列表');
+    return data;
+  }
+  return true;
 }
 
 async function syncToCloud() {
@@ -3209,7 +3419,7 @@ async function syncToCloud() {
         id: h.qid, customer: h.customer, contact: h.contact||'',
         product: h.product, material: h.material||'',
         qty: h.qty, unit_price: h.unitPrice, total_price: h.totalPrice,
-        currency: h.currency, mode: h.mode||'exist',
+        currency: ccy(), mode: h.mode||'exist',
         leadtime: h.leadtime||'', payment: h.payment||'',
         warranty: h.warranty||'', notes: h.notes||'', date: h.date
       };
@@ -3235,7 +3445,7 @@ async function syncToCloud() {
         customer: o.customer||'', contact: o.contact||'',
         product: o.product||'', material: o.material||'',
         qty: o.qty, unit_price: o.unitPrice, total_price: o.totalPrice,
-        currency: o.currency, leadtime: o.leadtime||'',
+        currency: ccy(), leadtime: o.leadtime||'',
         payment: o.payment||'', mode: o.mode||'exist',
         status: o.status||'pending', notes: o.notes||'', log: o.log||[]
       };
@@ -3259,7 +3469,7 @@ async function loadFromCloud() {
         qid:q.id, customer:q.customer, contact:q.contact,
         product:q.product, material:q.material,
         qty:q.qty, unitPrice:q.unit_price, totalPrice:q.total_price,
-        currency:q.currency, mode:q.mode, leadtime:q.leadtime,
+        currency:ccy(), mode:q.mode, leadtime:q.leadtime,
         payment:q.payment, warranty:q.warranty, notes:q.notes, date:q.date
       }));
       localStorage.setItem('imq_history', JSON.stringify(local));
@@ -3283,7 +3493,7 @@ async function loadFromCloud() {
         id:o.id, qid:o.qid, customerId:o.customer_id,
         customer:o.customer, contact:o.contact, product:o.product,
         material:o.material, qty:o.qty, unitPrice:o.unit_price,
-        totalPrice:o.total_price, currency:o.currency,
+        totalPrice:o.total_price, currency:ccy(),
         leadtime:o.leadtime, payment:o.payment, mode:o.mode,
         status:o.status, notes:o.notes, log:o.log||[],
         createdAt:o.created_at?.slice(0,10)||''
@@ -3306,7 +3516,7 @@ function downloadPDF() {
   toast(t('toastPdfing'));
   try {
     const {jsPDF}=window.jspdf; const doc=new jsPDF('p','mm','a4');
-    const r=lastResult; const cur=r.currency;
+    const r=lastResult; const cur=ccy();
     const warrantyLabel=getWarrantyLabel(r.warranty);
     const paymentEnLabel=getPaymentEN(r.payment);
     doc.setFont('helvetica','bold'); doc.setFontSize(14); doc.setTextColor(0);
@@ -3360,8 +3570,16 @@ window.addEventListener('load',()=>{
   showSettingsVersion(null);
   updateIcons();
   const s = loadSettings();
+  if(s.currency && s.currency !== ccy()){
+    s.currency = ccy();
+    localStorage.setItem('imq_settings', JSON.stringify(s));
+  }
+  loadHistory();
+  loadOrders();
   window._currentMats = s.materials || DEFAULT_MATS;
   if(typeof updateIQMatSelect === 'function') updateIQMatSelect(s.materials||DEFAULT_MATS);
+  loadCachedQuotes();
+  refreshMaterialReferences(false);
 });
 
 </script>
