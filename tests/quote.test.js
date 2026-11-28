@@ -327,6 +327,16 @@ test('cloud sync uses upsert and does not embed a secret', () => {
   assert.doesNotMatch(src, /supabase\.co/);
 });
 
+test('quotation amounts are stored in RMB even if a caller asks for another code', () => {
+  assert.equal(Q.QUOTE_CURRENCY, 'CNY');
+  const saved = Q.buildInquiryHistory(
+    {totalUnitPrice: 1.5, partResults: [{partNo: '件1', weight: 10, unitPrice: 1.5}]},
+    {qid: 'INQ-1', qty: 2, currency: 'HKD'}
+  );
+  assert.equal(saved.currency, 'CNY');
+  assert.equal(saved.totalPrice, 3);
+});
+
 test('the page loads the core and no longer hides or double-counts the bugs', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   assert.match(html, /quote-core\.js/);
@@ -337,4 +347,10 @@ test('the page loads the core and no longer hides or double-counts the bugs', ()
   assert.match(html, /countOrderStats/);
   assert.doesNotMatch(html, /status!=='paid'/);
   assert.doesNotMatch(html, /totalUnitCost/);
+  assert.match(html, /人民幣（CNY）/);
+  assert.doesNotMatch(html, /HKD/);
+  assert.doesNotMatch(html, /USD/);
+  assert.doesNotMatch(html, /未換匯/);
+  assert.doesNotMatch(html, /港幣/);
+  assert.doesNotMatch(html, /美元/);
 });

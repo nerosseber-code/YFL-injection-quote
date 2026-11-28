@@ -47,7 +47,7 @@ which runs:
 node --test tests/quote.test.js
 ```
 
-Result: **19 passed, 0 failed**.
+Result: **22 passed, 0 failed** after the RMB-only change (`npm test`).
 
 Covered: part cost against the preserved formula, single yield adjustment, zero profit and zero runner, blank defaults, public-mold amortization, manual price over catalog and reference, reference updates only for unlocked materials, resin-to-futures matching (PP / PE / PVC, not PET, TPE, ABS, PS), Eastmoney payload parsing (CNY per kg, source, timestamp), optional API key sent only when set, inquiry history, order counts, WhatsApp digits, and the page wiring.
 
@@ -65,7 +65,13 @@ Source: Eastmoney’s public delayed quotes for Dalian Commodity Exchange main c
 
 The app loads this when it opens and from **設置 → 讀取原料行情**. On a quote line the caption shows the source (`東方財富行情 · 大商所…主連（期貨主力，非現貨牌號）`), the Shanghai timestamp, and `CNY`. These are exchange futures, not spot grades and not a supplier’s invoice price.
 
-ABS, PC, POM, PA66, TPE, PS, and HIPS have no equally reliable free spot feed, so they stay on the manual catalog and the UI says there is no live quote. The app does not invent a price for them and does not convert CNY into HKD or USD. If the quote currency is not CNY, the caption says `未換匯`.
+ABS, PC, POM, PA66, TPE, PS, and HIPS have no equally reliable free spot feed, so they stay on the manual catalog and the UI says there is no live quote. The app does not invent a price for them.
+
+## Quotation currency
+
+Every quote, contract, PDF, history row, and order is in RMB. The code stored on a quote is `CNY`, and the forms show **人民幣（CNY）**. There is no HKD or USD selector and no exchange-rate or `未換匯` path.
+
+Labor, power, mold, and material amounts were already entered as 元. The old currency control only changed the label, so switching the label to CNY matches the numbers. Older records saved as HKD or USD are relabeled `CNY` when the app opens. Their figures are not multiplied by a rate.
 
 A later source plugs into `fetchMaterialReferences` in `quote-core.js`. Set `MATERIAL_PRICE_URL` (Node) or `window.IMQ_PRICE_URL` (browser) to either the Eastmoney JSON shape or `{ quotes: [{ code, pricePerKg, currency, source, timestamp }] }` with codes `ppm`, `lm`, and `vm`. If that source needs a key, set `MATERIAL_PRICE_API_KEY` or `window.IMQ_PRICE_API_KEY`. It is sent only as a Bearer token. `.env.example` has empty placeholders. This static page cannot read a `.env` file by itself.
 
@@ -98,9 +104,9 @@ No install is required. Node 22 was used here.
 
 ## Limitations
 
-- Futures are not spot resin prices. Night-session and holiday quotes stay at the last trade; the timestamp is the one to trust.
+- Futures are not spot resin prices, and they are not official shipping prices. Night-session and holiday quotes stay at the last trade; the timestamp is the one to trust.
 - No free live feed for ABS, PC, POM, PA66, TPE, PS, or HIPS.
-- No currency conversion.
+- Quotation is RMB only. There is no conversion into or out of HKD or USD.
 - Inquiry labor still ignores the part-form labor coefficient.
 - Camera recognition needs `window.IMQ_ANTHROPIC_API_KEY`. Without it the button says to enter the data by hand. No key is stored in the repo.
 - Cloud sync still uses the anon key that was already in the public page. Failed syncs are no longer reported as success. This change was not verified against the live Supabase project, so a schema mismatch would show as a sync error rather than a silent success.

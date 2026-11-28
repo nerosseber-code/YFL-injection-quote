@@ -54,6 +54,9 @@
     {code:'vm', secid:'114.vm', label:'大商所PVC主連'}
   ];
 
+  /** Every quotation amount is RMB. Material, labor, and power costs are already 元. */
+  const QUOTE_CURRENCY = 'CNY';
+
   const DEFAULT_REFERENCE_URL =
     'https://push2delay.eastmoney.com/api/qt/ulist.np/get?fltt=2&secids=114.ppm,114.lm,114.vm&fields=f2,f12,f13,f14,f124';
 
@@ -221,7 +224,7 @@
       unitPrice,
       totalPrice: unitPrice * qty,
       grandTotal: unitPrice * qty,
-      currency: meta.currency || 'CNY',
+      currency: QUOTE_CURRENCY,
       parts
     };
   }
@@ -437,6 +440,7 @@
     HAITIAN_POWER,
     MOLD_PRICE,
     DEFAULT_MATS,
+    QUOTE_CURRENCY,
     FEEDS,
     DEFAULT_REFERENCE_URL,
     numOr,
