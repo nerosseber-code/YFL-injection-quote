@@ -603,7 +603,7 @@ body.sc .contract-preview{font-family:'Noto Sans SC',sans-serif}
         </div>
         <div class="grid2">
           <div class="field"><label>交貨期（工作天）</label><input type="text" id="p-leadtime" inputmode="numeric" placeholder="15" value="15"></div>
-          <div class="field"><label>本批數量（件）<span style="font-size:10px;color:var(--muted)"> 只攤換模與開機，不改全廠固定費率</span></label><input type="text" id="p-order-qty" inputmode="numeric" placeholder="留空則用零件數量" oninput="calcPartsLive()"></div>
+          <div class="field"><label>本批數量（件）<span style="font-size:10px;color:var(--muted)"> 零件沒填數量時用這欄；兩欄都填時以零件數量計價並攤換模</span></label><input type="text" id="p-order-qty" inputmode="numeric" placeholder="留空則用零件數量" oninput="calcPartsLive()"></div>
           <div class="field">
             <label>質保期</label>
             <select id="p-warranty">
@@ -1487,7 +1487,8 @@ function quoteInputFromPart(p){
     cycleSec:p.cycle, cavities:p.cavity,
     yieldPct:good.goodPct,
     runEfficiencyPct:gs('p-efficiency'),
-    batchQty: gs('p-order-qty')||p.qty,
+    qty: p.qty,
+    batchQty: gs('p-order-qty'),
     changeoverHours:gs('p-changeover'),
     trialCost:gs('p-trial'),
     purgeCost:gs('p-purge'),
@@ -1803,9 +1804,8 @@ function calcPartsQuote(){
   const inputs = valid.map(p=>quoteInputFromPart(attachReference(p)));
   const set = QuoteCore.quoteAssembly(inputs, ctx);
   const results = valid.map((p,i)=>{
-    const qty = parseInt(p.qty,10)>0 ? p.qty : gs('p-order-qty');
-    const cost = set.parts[i];
-    return QuoteCore.summarizeQuotedPart(Object.assign({}, attachReference(p), {qty}), cost||{});
+    const cost = set.parts[i] || {};
+    return QuoteCore.summarizeQuotedPart(Object.assign({}, attachReference(p), {qty: cost.batchQty}), cost);
   }).filter(r=>r.unitPrice!=null);
   if(!results.length || !set.ok){ toast('⚠️ 報價未完成，請補費率與工藝'); return; }
   
@@ -2531,12 +2531,12 @@ function renderMatLib(mats) {
     const refText = refPrice
       ? ('行情參考 '+Number(refPrice).toFixed(3)+' 元/kg · '+refSource+' · '+QuoteCore.formatQuoteTime(refAt)+' · '+ccy())
       : '此原料暫無免費即時行情';
-    return `<div class="mat-row" data-manual="${manual?'1':'0'}" data-ref-price="${esc(refPrice ?? '')}" data-ref-source="${esc(refSource)}" data-ref-at="${esc(refAt)}" data-ref-currency="${esc(refCurrency)}" data-ref-code="${esc(refCode)}">
+    return `<div class="mat-row" data-manual="${manual?'1':'0'}" data-example="${m.example?'1':'0'}" data-ref-price="${esc(refPrice ?? '')}" data-ref-source="${esc(refSource)}" data-ref-at="${esc(refAt)}" data-ref-currency="${esc(refCurrency)}" data-ref-code="${esc(refCode)}">
       <input class="mat-row-name" type="text" value="${esc(m.name)}" placeholder="材料名稱" oninput="onMatLibEdit(this)">
       <input class="mat-row-price" type="number" inputmode="decimal" value="${esc(m.price)}" placeholder="0" oninput="onMatLibEdit(this)">
       <span class="mat-row-unit">元/kg</span>
       <button type="button" class="mat-row-del" onclick="delMatRow(${i})">✕</button>
-      <div class="mat-ref"><span class="mat-lock">${manual?'手動鎖定':'跟隨行情'}</span> · ${esc(refText)}
+      <div class="mat-ref"><span class="mat-lock">${manual?'手動鎖定':'跟隨行情'}</span>${m.example?' <span class="example-flag">示例</span>':''} · ${esc(refText)}
         <button type="button" class="btn-tiny" style="margin-left:6px" onclick="useMatReference(this)">改用參考價</button>
       </div>
     </div>`;
@@ -2547,6 +2547,11 @@ function onMatLibEdit(el){
   const row = el.closest('.mat-row');
   if(!row) return;
   row.dataset.manual = '1';
+  if(el.classList.contains('mat-row-price')){
+    row.dataset.example = '0';
+    const flag = row.querySelector('.example-flag');
+    if(flag) flag.remove();
+  }
   const tag = row.querySelector('.mat-lock');
   if(tag) tag.textContent = '手動鎖定';
 }
@@ -2567,18 +2572,17 @@ function getCurrentMats() {
     const nameEl = row.querySelector('.mat-row-name');
     const priceEl = row.querySelector('.mat-row-price');
     if(!nameEl || !priceEl) return null;
-    const name = nameEl.value.trim();
-    if(!name) return null;
-    const price = parseFloat(priceEl.value);
-    const mat = {name, price: Number.isFinite(price) ? price : 0, manual: row.dataset.manual !== '0'};
-    if(row.dataset.refPrice !== undefined && row.dataset.refPrice !== ''){
-      mat.referencePrice = parseFloat(row.dataset.refPrice);
-      mat.referenceSource = row.dataset.refSource || '';
-      mat.referenceAt = row.dataset.refAt || '';
-      mat.referenceCurrency = row.dataset.refCurrency || 'CNY';
-      mat.referenceCode = row.dataset.refCode || '';
-    }
-    return mat;
+    return QuoteCore.materialFromEditor({
+      name: nameEl.value,
+      price: priceEl.value,
+      manual: row.dataset.manual !== '0',
+      example: row.dataset.example === '1',
+      referencePrice: row.dataset.refPrice,
+      referenceSource: row.dataset.refSource,
+      referenceAt: row.dataset.refAt,
+      referenceCurrency: row.dataset.refCurrency,
+      referenceCode: row.dataset.refCode
+    });
   }).filter(Boolean);
 }
 
@@ -3358,10 +3362,13 @@ function renderIQSummary(parts, cur) {
 
 function calcInquiry() {
   const result = liveCalcIQ();
-  if(!result) return;
-  const validParts = result.partResults.filter(p=>p.weight>0);
+  if(!result || result.ok === false){
+    const missing = result && result.missing && result.missing[0] && result.missing[0].missing;
+    toast('⚠️ 詢價未完成'+(missing && missing.length ? '：'+missing.join('、') : '，請補費率與工藝'));
+    return;
+  }
+  const validParts = result.partResults.filter(p=>p.weight>0 && p.ok && p.price!=null);
   if(!validParts.length){ toast('⚠️ 請填寫至少一個零件重量'); return; }
-  const s = loadSettings();
   const qty = parseFloat(g('iq-qty')?.value)||0;
   const saved = QuoteCore.buildInquiryHistory(result, {
     qid:'INQ-'+Date.now().toString().slice(-6),
@@ -3372,6 +3379,7 @@ function calcInquiry() {
     contact: g('iq-contact')?.value||'',
     product: g('iq-prod')?.value||''
   });
+  if(!saved){ toast('⚠️ 詢價未完成，未寫入歷史'); return; }
   saved.material = gs('iq-mat');
   saved.matPrice = result.matPrice;
   saved.priceOrigin = iqPriceOrigin;

@@ -397,7 +397,8 @@
       else plantPerHour = monthlyFixed / plantHours.hours;
     }
 
-    const batch = num(input.batchQty != null ? input.batchQty : input.qty);
+    const resolvedQty = resolveQuotedQty(input.qty, input.batchQty);
+    const batch = resolvedQty.qty;
     const changeoverHours = isBlank(input.changeoverHours) ? 0 : num(input.changeoverHours);
     const purgeCost = isBlank(input.purgeCost) ? 0 : num(input.purgeCost);
     const trialCost = isBlank(input.trialCost) ? 0 : num(input.trialCost);
@@ -622,6 +623,7 @@
       reverse,
       tiers,
       batchQty: batch > 0 ? batch : null,
+      quantityConflict: resolvedQty.conflict,
       plantFixedPerHour: plantPerHour,
       normalHours: plantHours.hours,
       product: input.product || input.name || '',
@@ -634,6 +636,22 @@
     quote.customer = customerDocument(quote, input);
     quote.internal = internalDocument(quote, input);
     return quote;
+  }
+
+  /**
+   * One commercial quantity for setup, the customer line, and the saved total.
+   * The part line wins when both are filled, so a batch of 1000 and a line of
+   * 100 cannot quote 1000 pieces while totalling 100.
+   */
+  function resolveQuotedQty(lineQty, batchQty) {
+    const line = num(lineQty);
+    const batch = num(batchQty);
+    const lineOk = line > 0;
+    const batchOk = batch > 0;
+    if (lineOk && batchOk) return {qty: line, conflict: Math.abs(line - batch) > 1e-9};
+    if (lineOk) return {qty: line, conflict: false};
+    if (batchOk) return {qty: batch, conflict: false};
+    return {qty: NaN, conflict: false};
   }
 
   function parseTiers(value) {
@@ -762,6 +780,10 @@
     const tooling = quoted.reduce((s, q) => s + (q.toolingSeparate ? (q.toolingQuote || 0) : 0), 0);
     const exampleBasis = quoted.some(q => q.exampleBasis);
     const below = priced.some(q => q.belowFullCost) || (priced.length && unitPreTax + 1e-9 < fullCost);
+    const customerLines = quoted.map(q => Object.assign({}, q.customer && q.customer.lines && q.customer.lines[0], {
+      tiers: (q.customer && q.customer.tiers) || []
+    }));
+    const customerTiers = combineCustomerTiers(quoted);
     return {
       ok: priced.length === quoted.length && quoted.every(q => q.ok),
       currency: QUOTE_CURRENCY,
@@ -776,8 +798,8 @@
       customer: {
         audience: 'customer',
         currency: QUOTE_CURRENCY,
-        lines: quoted.map(q => q.customer.lines[0]),
-        tiers: [],
+        lines: customerLines,
+        tiers: customerTiers,
         toolingQuotedSeparately: tooling,
         exampleNotice: exampleBasis ? '示例測算，非正式報價' : null
       },
@@ -791,6 +813,48 @@
         lossPerPart: below ? Math.max(0, fullCost - unitPreTax) : 0
       }
     };
+  }
+
+  function combineCustomerTiers(quoted) {
+    const lists = quoted.map(q => (q.customer && q.customer.tiers) || []);
+    if (!lists.length || lists.some(list => !list.length)) return [];
+    return lists[0].map(tier => {
+      const rows = lists.map(list => list.find(row => row.qty === tier.qty));
+      if (rows.some(row => !row || row.unitPreTax == null)) return null;
+      const taxMissing = rows.some(row => row.unitTaxIncluded == null);
+      return {
+        qty: tier.qty,
+        unitPreTax: rows.reduce((sum, row) => sum + row.unitPreTax, 0),
+        unitTaxIncluded: taxMissing ? null : rows.reduce((sum, row) => sum + row.unitTaxIncluded, 0),
+        currency: QUOTE_CURRENCY
+      };
+    }).filter(Boolean);
+  }
+
+  function materialFromEditor(row) {
+    row = row || {};
+    const name = String(row.name == null ? '' : row.name).trim();
+    if (!name) return null;
+    const price = num(row.price);
+    const manual = !(row.manual === false || row.manual === '0' || row.manual === 0);
+    const flagged = row.example === true || row.example === '1';
+    const mat = {
+      name,
+      price: Number.isFinite(price) ? price : 0,
+      manual,
+      example: flagged && row.priceEdited !== true
+    };
+    if (row.referencePrice != null && row.referencePrice !== '') {
+      const referencePrice = num(row.referencePrice);
+      if (Number.isFinite(referencePrice)) {
+        mat.referencePrice = referencePrice;
+        mat.referenceSource = row.referenceSource || '';
+        mat.referenceAt = row.referenceAt || '';
+        mat.referenceCurrency = row.referenceCurrency || 'CNY';
+        mat.referenceCode = row.referenceCode || '';
+      }
+    }
+    return mat;
   }
 
   function toExcelCsv(doc) {
@@ -1063,14 +1127,26 @@
         minPrice: q.floorPrice || 0
       });
     });
-    const good = partResults.filter(p => p.ok && p.weight > 0 && p.price != null);
-    const totalUnitPrice = good.reduce((s, p) => s + (p.price || 0), 0);
-    const totalMinPrice = good.reduce((s, p) => s + (p.floorPrice || 0), 0);
-    return {partResults, totalUnitPrice, totalMinPrice, currency: QUOTE_CURRENCY};
+    const weighted = partResults.filter(p => p.weight > 0);
+    const incomplete = weighted.filter(p => !p.ok || p.price == null);
+    const good = weighted.filter(p => p.ok && p.price != null);
+    const ok = weighted.length > 0 && incomplete.length === 0;
+    const totalUnitPrice = ok ? good.reduce((s, p) => s + p.price, 0) : null;
+    const totalMinPrice = ok ? good.reduce((s, p) => s + (p.floorPrice || 0), 0) : null;
+    return {
+      ok,
+      missing: incomplete.map(p => ({partNo: p.partNo, missing: p.missing})),
+      partResults,
+      totalUnitPrice,
+      totalMinPrice,
+      currency: QUOTE_CURRENCY
+    };
   }
 
   function buildInquiryHistory(result, meta) {
     meta = meta || {};
+    if (!result || result.ok === false) return null;
+    if (result.ok !== true && !(num(result.totalUnitPrice) > 0)) return null;
     const qty = numOr(meta.qty, 0);
     const unitPrice = numOr(result && result.totalUnitPrice, 0);
     const parts = ((result && result.partResults) || []).filter(p => p.weight > 0);
@@ -1317,6 +1393,8 @@
     materialBreakdown,
     quotePart,
     quoteAssembly,
+    resolveQuotedQty,
+    materialFromEditor,
     reverseTarget,
     customerDocument,
     customerDocumentLeaks,

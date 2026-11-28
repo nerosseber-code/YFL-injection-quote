@@ -323,6 +323,74 @@ test('the 157.06 quote is the inverted good-part rate, not a real press price', 
   assert.equal(Q.interpretGoodRate(3, {meansGoodRate: true}).goodPct, 3);
 });
 
+test('a line quantity and a different batch quantity stay one number', () => {
+  const resolved = Q.resolveQuotedQty(100, 1000);
+  assert.equal(resolved.qty, 100);
+  assert.equal(resolved.conflict, true);
+  const q = Q.quotePart(part({qty: 100, batchQty: 1000, changeoverHours: 2}), ctx());
+  assert.equal(q.batchQty, 100);
+  assert.equal(q.customer.lines[0].qty, 100);
+  assert.ok(Math.abs(q.setupPerPart - (2 * 20) / 100) < 1e-9);
+  const set = Q.quoteAssembly([part({qty: 100, batchQty: 1000, name: '蓋'})], ctx());
+  assert.equal(set.customer.lines[0].qty, 100);
+  assert.equal(set.parts[0].batchQty, 100);
+});
+
+test('assembled customer documents keep quantity breaks', () => {
+  const one = Q.quoteAssembly([part({name: '蓋'})], ctx({tiers: [100, 1000]}));
+  assert.equal(one.customer.tiers.length, 2);
+  assert.ok(one.customer.tiers[1].unitPreTax < one.customer.tiers[0].unitPreTax);
+  assert.match(Q.toExcelCsv(one.customer), /數量階梯/);
+  const two = Q.quoteAssembly([
+    part({name: '蓋', weightG: 10}),
+    part({name: '底', weightG: 20})
+  ], ctx({tiers: [100, 1000]}));
+  assert.equal(two.customer.tiers.length, 2);
+  assert.ok(Math.abs(two.customer.tiers[0].unitPreTax - (two.parts[0].tiers[0].unitPreTax + two.parts[1].tiers[0].unitPreTax)) < 1e-9);
+  assert.deepEqual(Q.customerDocumentLeaks(two.customer), []);
+});
+
+test('an incomplete inquiry is a failure, not a zero-price quote', () => {
+  const result = Q.calcInquiry({
+    parts: [{partNo: '件1', weight: 10}],
+    matPrice: 12,
+    cycle: 30,
+    cavity: 1,
+    qty: 1000,
+    marginPct: 20,
+    yieldPct: 97,
+    runEfficiencyPct: 90,
+    runnerPct: 8,
+    regrindPct: 0
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.totalUnitPrice, null);
+  assert.equal(Q.buildInquiryHistory(result, {qid: 'INQ-x', qty: 1000}), null);
+});
+
+test('saving the material editor keeps an example flag until the price is replaced', () => {
+  const kept = Q.materialFromEditor({
+    name: 'PP 聚丙烯', price: '12', manual: '1', example: '1',
+    referencePrice: '8.781', referenceSource: '期貨參考', referenceCurrency: 'CNY'
+  });
+  assert.equal(kept.example, true);
+  assert.equal(kept.manual, true);
+  assert.equal(kept.referencePrice, 8.781);
+  const replaced = Q.materialFromEditor({
+    name: 'PP 聚丙烯', price: '9.5', manual: '1', example: '1', priceEdited: true
+  });
+  assert.equal(replaced.example, false);
+  assert.equal(replaced.price, 9.5);
+});
+
+test('the page keeps example flags, one quantity, inquiry failure, and quantity breaks', () => {
+  const html = require('fs').readFileSync(require('path').join(__dirname, '..', 'index.html'), 'utf8');
+  assert.match(html, /data-example=/);
+  assert.match(html, /materialFromEditor/);
+  assert.match(html, /result\.ok === false/);
+  assert.match(html, /qty: cost\.batchQty/);
+});
+
 test('currency stays CNY and the new engine is not the old markup formula', () => {
   const q = Q.quotePart(part(), ctx());
   const old = Q.legacyCalcPartCost({
