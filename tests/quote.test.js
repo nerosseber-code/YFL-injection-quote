@@ -117,7 +117,7 @@ test('mold steel and type pick the catalog price, custom stays manual', () => {
 });
 
 test('inquiry history stores the summed unit price and the part lines', () => {
-  const result = Q.calcInquiry({
+  const result = Q.legacyCalcInquiry({
     parts: [{partNo: '件1', weight: 10}, {partNo: '件2', weight: 20}],
     matPrice: 12,
     power: 22,
@@ -152,7 +152,7 @@ test('inquiry history stores the summed unit price and the part lines', () => {
 });
 
 test('inquiry fixed cost is not divided by yield twice', () => {
-  const result = Q.calcInquiry({
+  const result = Q.legacyCalcInquiry({
     parts: [{partNo: '件1', weight: 10}],
     matPrice: 12, power: 22, cycle: 30, cavity: 1, qty: 10000,
     profitPct: 20, minProfitPct: 8, yieldPct: 97, runnerPct: 8,
@@ -171,7 +171,8 @@ test('manual material price wins over catalog and reference', () => {
     catalogManual: true,
     referencePrice: 8.781
   });
-  assert.deepEqual(manual, {price: 9.5, origin: 'manual'});
+  assert.equal(manual.price, 9.5);
+  assert.equal(manual.origin, 'manual');
 
   const catalog = Q.effectiveMaterialPrice({
     priceManual: false,
@@ -180,7 +181,8 @@ test('manual material price wins over catalog and reference', () => {
     catalogManual: true,
     referencePrice: 8.781
   });
-  assert.deepEqual(catalog, {price: 12, origin: 'catalog'});
+  assert.equal(catalog.price, 12);
+  assert.equal(catalog.origin, 'catalog');
 
   const live = Q.effectiveMaterialPrice({
     priceManual: false,
@@ -188,7 +190,9 @@ test('manual material price wins over catalog and reference', () => {
     catalogManual: false,
     referencePrice: 8.781
   });
-  assert.deepEqual(live, {price: 8.781, origin: 'reference'});
+  assert.equal(live.price, 8.781);
+  assert.equal(live.origin, 'reference');
+  assert.equal(live.official, false);
 });
 
 test('reference feed fills only unlocked materials and keeps the manual price', () => {

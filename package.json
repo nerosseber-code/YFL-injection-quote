@@ -3,6 +3,6 @@
   "private": true,
   "description": "Injection-molding quotation app",
   "scripts": {
-    "test": "node --test tests/quote.test.js"
+    "test": "node --test tests/*.js"
   }
 }
