@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>多模具成套報價 · YFL</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0d1626;color:#eef4ff;font:15px/1.55 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{margin:auto;max-width:1080px;padding:24px 16px 60px}
+a,h2,strong{color:#ffc360}a{text-decoration:none}h1{font-size:25px;margin:14px 0 0}
+h2{font-size:16px;margin:0 0 10px}
+p{font-size:13px;color:#afc1d9;margin:6px 0 14px}
+.layout{display:grid;grid-template-columns:1.6fr 1fr;gap:18px;align-items:start}
+section,aside{background:#17253a;border:1px solid #304159;border-radius:15px;padding:16px;margin-bottom:14px;min-width:0}
+aside{position:sticky;top:12px}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:12px}
+label{color:#c7d6e9;font-size:13px}
+input{display:block;width:100%;font:16px system-ui;color:white;background:#0d182a;border:1px solid #40536e;border-radius:8px;padding:9px;margin-top:5px}
+input:focus{outline:2px solid #ffc360}input:user-invalid{border-color:#ff8e89}
+button{cursor:pointer;background:#254563;color:white;border:0;border-radius:8px;padding:10px 14px;font:inherit}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0;overflow-wrap:anywhere}
+.mold,details{border-top:1px solid #364762;padding-top:10px;margin:12px 0}
+summary{cursor:pointer;color:#bcd3ea}strong{font-size:21px}
+.loss{color:#ff9696}.gain{color:#5ee3bd}
+@media(max-width:760px){.layout{display:block}aside{position:static}.fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<main>
+<a href="./index.html">← YFL 報價首頁</a>
+<h1>多模具成套報價</h1>
+<p>內部試算 · 人民幣未稅 · 資料不會上傳或寫入歷史。適用於同料、各模獨立開機，未計運輸及模具費。</p>
+<div class="layout">
+<div id="inputs">
+<section><h2>01　訂單與用料</h2>
+<p>淨重填全套塑膠合計。水口只填未回用的額外耗料，報廢另計。</p>
+<div class="fields" id="order"></div></section>
+<section><h2>02　模具與看機人工</h2>
+<p>每模配一台機。人數可分攤，一人看兩台各填 0.5。機費含人工時填 0，含管理時勿重計間接費。</p>
+<div id="molds"></div><button id="add">＋ 新增模具</button></section>
+<section><h2>03　五金與保護膜</h2>
+<p>每卷實貼件數已扣裁切損耗。無需貼膜時每套貼件數填 0。</p>
+<div class="fields" id="materials"></div></section>
+<section><h2>04　後加工與包裝</h2>
+<p>均填元／套。計時人工用時薪 × 人數 ÷ 每小時完成套數換算。已含在看機人工的工序填 0。</p>
+<div class="fields" id="finish"></div></section>
+<button id="calculate">查看試算結果 ↓</button>
+</div>
+<aside id="results" aria-live="polite" tabindex="-1"></aside>
+</div>
+</main>
+<script src="quote-core.js?v=kit1"></script>
+<script src="kit.js?v=1"></script>
+</html>

@@ -228,3 +228,14 @@ The customer object has product, image, material name, weight, quantity breaks, 
 
 ## V2.1 correction (2026-11-28)
 Changeover uses the same full hourly rate as production: machine + separate labor + shared plant overhead. Variable setup = hours × (variable machine hour + separate labor) + purge + trial + startup; fixed setup = hours × (fixed machine hour + shared plant rate). Both are spread by each tier quantity. In the worked example setup is 270/200 = 1.35, variable cost 0.65, fixed cost 2.20, full cost 2.85, standard price 3.5625; folding labor into the machine rate gives the same result. The V2 worked values above are historical, not the V2.1 output. The plant page requires the actual reconciled total fixed cost including depreciation. Loss-making, below-MOQ, sample, reference and invalid-quantity quotes are internal only.
+
+## 多模具成套報價（內部試算）
+
+適用於同料、多台並行、各模按需開機的訂單。每套淨重已合計所有零件。
+模具折合套數／時 = 3600 ÷ 秒數 × 穴數 × 運轉效率 ÷ 每套需求件數。
+取各模最低值為配套產能，機費及看機工資分別按各自套數分攤後加總。
+若機費已含人工，該模看機人數填零。後加工按每套實付工資填寫。
+每卷有效貼件數已扣裁切損耗，另計終檢淘汰的整套成本。
+保本價 = （淨料及水口 + 機費及看機人工 + 五金 + 膜 + 裝配、貼膜及檢驗工資）÷ 終檢良率 + 合格品包裝及間接費。
+目標價 = 保本價 ÷（1 − 目標毛利率）。以未稅價計，不含運費、模具及換模費。
+試算獨立於正式報價及客戶歷史，資料僅留在當前頁面。

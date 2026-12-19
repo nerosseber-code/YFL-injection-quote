@@ -1370,6 +1370,56 @@
     return true;
   }
 
+  // Parallel presses make complementary components. Rejects are counted
+  // once at final inspection, before dispatch packaging and overhead.
+  function quoteKit(x = {}) {
+    const bad = {ok:false, official:false};
+    const valid = n => Number.isFinite(n) && n >= 0;
+    const count = n => Number.isSafeInteger(n) && n > 0;
+    if (!Array.isArray(x.molds) || !x.molds.length || !count(x.qty) ||
+        ![x.weightG,x.pricePerKg,x.yieldPct,x.offer].every(n => valid(n) && n > 0) ||
+        x.yieldPct > 100 || ![x.runnerPct,x.wage,x.hardwarePrice,x.hardwareQty,
+          x.filmPrice,x.filmQty,x.assembly,x.filmLabor,x.checkPack,x.pack,x.admin,
+          x.marginPct].every(valid) || x.marginPct >= 100 ||
+        (x.hardwarePrice > 0 && !x.hardwareQty) ||
+        (x.filmPrice > 0 && !x.filmQty) ||
+        (x.filmQty > 0 && (!count(x.coverage) || !count(x.filmQty)))) return bad;
+
+    let capacity = Infinity, machine = 0, labor = 0;
+    const rates = [];
+    for (const m of x.molds) {
+      if (!m || !count(m.units) || !count(m.cavities) || !valid(m.workers) ||
+          !valid(m.rate) || !m.rate || !valid(m.cycleSec) || !valid(m.runEfficiencyPct)) return bad;
+      const output = goodOutput({...m, yieldPct:100});
+      if (!output.ok) return bad;
+      const sets = output.goodPartsPerHour / m.units;
+      rates.push(sets);
+      capacity = Math.min(capacity, sets);
+      machine += m.rate / sets;
+      labor += x.wage * m.workers / sets;
+    }
+    const resin = x.weightG * x.pricePerKg / 1000;
+    const lines = {
+      '淨料':resin, '水口及耗料':resin*x.runnerPct/100, '機費':machine,
+      '看機人工':labor, '五金':x.hardwarePrice*x.hardwareQty,
+      '保護膜':x.filmQty ? x.filmPrice*x.filmQty/x.coverage : 0,
+      '裝配人工':x.assembly, '貼膜人工':x.filmLabor, '檢驗人工':x.checkPack
+    };
+    const direct = Object.values(lines).reduce((a,b)=>a+b,0);
+    const yieldRatio = x.yieldPct / 100;
+    lines['報廢分攤'] = direct / yieldRatio - direct;
+    lines['包裝材料及人工'] = x.pack;
+    lines['間接費'] = x.admin;
+    const fullCost = direct / yieldRatio + x.pack + x.admin;
+    const profit = x.offer - fullCost;
+    const result = {capacity, goodCapacity:capacity*yieldRatio, fullCost, profit,
+      orderProfit:profit*x.qty, margin:profit/x.offer*100,
+      target:priceFromMargin(fullCost,x.marginPct).price,
+      costLimit:x.offer*(1-x.marginPct/100)};
+    if (![...rates,...Object.values(result)].every(Number.isFinite)) return bad;
+    return {ok:true, official:false, lines, rates, ...result};
+  }
+
   function formatQuoteTime(iso) {
     if (!iso) return '無行情時間';
     const d = new Date(iso);
@@ -1405,6 +1455,7 @@
     materialBreakdown,
     quotePart,
     quoteAssembly,
+    quoteKit,
     resolveQuotedQty,
     materialFromEditor,
     reverseTarget,
